@@ -9,6 +9,8 @@ nonisolated struct PendingMessage: Identifiable, Equatable, Sendable {
     let clientID: String
     let content: String
     let createdAt: Date
+    var attachments: [AttachmentDraft] = []
+    var uploaded: [UUID: String] = [:]
     var failure: String?
     var retryAt: Date?
 
@@ -19,6 +21,8 @@ nonisolated struct ChatState: Equatable, Sendable {
     var chat: Chat
     var messages: [ChatMessage] = []
     var pending: [PendingMessage] = []
+    var drafts: [AttachmentDraft] = []
+    var preparing = 0
     var hasOlder = false
     var isLoaded = false
     var isLoadingOlder = false
@@ -48,7 +52,7 @@ nonisolated struct ChatBubble: Identifiable, Equatable, Sendable {
     let isFirst: Bool
     let hasTail: Bool
     let status: BubbleStatus
-    let attachments: Int
+    let media: [BubbleMedia]
 }
 
 nonisolated enum ChatItem: Identifiable, Equatable, Sendable {

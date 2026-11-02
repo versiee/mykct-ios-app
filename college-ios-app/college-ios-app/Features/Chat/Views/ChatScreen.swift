@@ -3,6 +3,8 @@
 //  college-ios-app
 //
 
+import PhotosUI
+import QuickLook
 import SwiftUI
 
 private let prefetchDistance: CGFloat = 800
@@ -16,6 +18,11 @@ struct ChatScreen: View {
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var isNearTop = false
     @State private var isAwayFromBottom = false
+    @State private var isPickingMedia = false
+    @State private var isPickingFile = false
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var viewer: BubbleMedia?
+    @State private var document: URL?
 
     private var state: ChatState { viewModel.state }
 
@@ -28,6 +35,33 @@ struct ChatScreen: View {
             .toolbar(.hidden, for: .tabBar)
             .onAppear(perform: viewModel.appear)
             .onDisappear(perform: viewModel.disappear)
+            .photosPicker(
+                isPresented: $isPickingMedia,
+                selection: $picked,
+                maxSelectionCount: 10,
+                matching: .any(of: [.images, .videos])
+            )
+            .onChange(of: picked) { _, items in
+                guard !items.isEmpty else { return }
+                picked = []
+                Task {
+                    for item in items {
+                        if let media = await ChatPicking.load(item) { viewModel.attach(media) }
+                    }
+                }
+            }
+            .fileImporter(
+                isPresented: $isPickingFile,
+                allowedContentTypes: ChatMediaPreparer.documentTypes,
+                allowsMultipleSelection: true
+            ) { result in
+                guard case .success(let urls) = result else { return }
+                urls.forEach { viewModel.attach(.file($0)) }
+            }
+            .fullScreenCover(item: $viewer) { media in
+                MediaViewer(media: media)
+            }
+            .quickLookPreview($document)
             .alert("Не получилось", isPresented: isNoticePresented) {
                 Button("Понятно", role: .cancel) {}
             } message: {
@@ -137,7 +171,8 @@ struct ChatScreen: View {
                 canDelete: viewModel.isAdmin,
                 onRetry: { viewModel.retry(bubble.clientID) },
                 onDiscard: { viewModel.discard(bubble.clientID) },
-                onDelete: { if let seq = bubble.seq { viewModel.delete(seq) } }
+                onDelete: { if let seq = bubble.seq { viewModel.delete(seq) } },
+                onOpen: open
             )
             .padding(.top, bubble.isFirst ? 6 : 2)
         }
@@ -178,7 +213,15 @@ struct ChatScreen: View {
     @ViewBuilder
     private var footer: some View {
         if state.chat.canWrite {
-            ChatComposer(text: $viewModel.draft) {
+            ChatComposer(
+                text: $viewModel.draft,
+                drafts: state.drafts,
+                isPreparing: state.preparing > 0,
+                canAttach: viewModel.canAttach,
+                onPickMedia: { isPickingMedia = true },
+                onPickFile: { isPickingFile = true },
+                onRemove: viewModel.removeDraft
+            ) {
                 viewModel.send()
                 withAnimation(.snappy) { position.scrollTo(edge: .bottom) }
             }
@@ -192,6 +235,20 @@ struct ChatScreen: View {
                 .glassSurface(Capsule())
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
+        }
+    }
+
+    private func open(_ media: BubbleMedia) {
+        guard media.kind == .file else {
+            viewer = media
+            return
+        }
+        Task {
+            do {
+                document = try await ChatMediaCache.shared.file(for: media)
+            } catch {
+                viewModel.report(ErrorText.message(for: error) ?? "Не удалось открыть файл")
+            }
         }
     }
 

@@ -56,7 +56,7 @@ nonisolated enum ChatTimeline {
                 isFirst: isFirst,
                 hasTail: next.map { !continues(entry, $0, calendar) } ?? true,
                 status: entry.status,
-                attachments: entry.attachments
+                media: entry.media
             )))
         }
         return items
@@ -76,7 +76,7 @@ private nonisolated struct Entry {
     let content: String
     let time: Date
     let status: BubbleStatus
-    let attachments: Int
+    let media: [BubbleMedia]
 
     init(message: ChatMessage) {
         id = message.clientID.isEmpty ? "seq-\(message.seq)" : "\(message.sender.id)/\(message.clientID)"
@@ -87,7 +87,7 @@ private nonisolated struct Entry {
         content = message.content
         time = message.createdAt
         status = .sent
-        attachments = message.attachments.count
+        media = message.attachments.map(BubbleMedia.init(attachment:))
     }
 
     init(pending: PendingMessage, userID: String) {
@@ -99,6 +99,6 @@ private nonisolated struct Entry {
         content = pending.content
         time = pending.createdAt
         status = pending.failure.map(BubbleStatus.failed) ?? .sending
-        attachments = 0
+        media = pending.attachments.map(BubbleMedia.init(draft:))
     }
 }

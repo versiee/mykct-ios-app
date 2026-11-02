@@ -39,7 +39,26 @@ nonisolated enum ChatFormat {
 
     static func snippet(_ message: ChatMessage) -> String {
         let text = message.content.split(whereSeparator: \.isNewline).joined(separator: " ")
-        if !text.isEmpty || message.attachments.isEmpty { return text }
-        return "Вложение"
+        guard text.isEmpty, let first = message.attachments.first else { return text }
+        return label(of: first.kind)
+    }
+
+    static func label(of kind: ChatAttachmentKind) -> String {
+        switch kind {
+        case .image: "Фото"
+        case .video: "Видео"
+        case .file: "Файл"
+        }
+    }
+
+    static func size(_ bytes: Int) -> String {
+        let megabytes = Double(bytes) / 1_048_576
+        if megabytes >= 1 { return String(format: "%.1f МБ", megabytes) }
+        return "\(max(bytes / 1024, 1)) КБ"
+    }
+
+    static func duration(milliseconds: Int) -> String {
+        let seconds = milliseconds / 1000
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }

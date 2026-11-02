@@ -7,6 +7,8 @@ import SwiftUI
 import UIKit
 
 private let oppositeInset: CGFloat = 48
+private let mediaWidth: CGFloat = 240
+private let mediaRadius: CGFloat = 14
 
 struct MessageBubble: View {
     @Environment(\.colors) private var colors
@@ -16,6 +18,7 @@ struct MessageBubble: View {
     let onRetry: () -> Void
     let onDiscard: () -> Void
     let onDelete: () -> Void
+    let onOpen: (BubbleMedia) -> Void
 
     private var shape: BubbleShape {
         BubbleShape(isOwn: bubble.isOwn, isFirst: bubble.isFirst, hasTail: bubble.hasTail)
@@ -45,22 +48,110 @@ struct MessageBubble: View {
                     .lineLimit(1)
             }
 
-            if bubble.attachments > 0 {
-                Label("Вложение, обновите приложение", systemImage: "paperclip")
-                    .textStyle(AppType.labelMedium)
-                    .foregroundStyle(secondary)
+            if !bubble.media.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(bubble.media) { media in
+                        attachment(media)
+                    }
+                }
+                .padding(.horizontal, -6)
+                .padding(.vertical, 2)
+                .overlay(alignment: .bottomTrailing) {
+                    if bubble.content.isEmpty {
+                        meta
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .glassSurface(Capsule())
+                            .padding(4)
+                    }
+                }
             }
 
-            Text("\(Text(verbatim: bubble.content))\(metaSpacer)")
-                .textStyle(AppType.bodyLarge)
-                .foregroundStyle(primary)
-                .overlay(alignment: .bottomTrailing) { meta }
+            if !bubble.content.isEmpty || bubble.media.isEmpty {
+                Text("\(Text(verbatim: bubble.content))\(metaSpacer)")
+                    .textStyle(AppType.bodyLarge)
+                    .foregroundStyle(primary)
+                    .overlay(alignment: .bottomTrailing) { meta }
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .background(fill, in: shape)
         .contentShape(.contextMenuPreview, shape)
         .contextMenu { menu }
+    }
+
+    @ViewBuilder
+    private func attachment(_ media: BubbleMedia) -> some View {
+        switch media.kind {
+        case .image, .video:
+            Button {
+                onOpen(media)
+            } label: {
+                MediaPreview(media: media, side: 720)
+                    .frame(width: mediaWidth, height: mediaHeight(media))
+                    .clipShape(RoundedRectangle(cornerRadius: mediaRadius, style: .continuous))
+                    .overlay {
+                        if media.kind == .video { videoBadge(media) }
+                    }
+            }
+            .buttonStyle(.plain)
+
+        case .file:
+            Button {
+                onOpen(media)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "doc.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(bubble.isOwn ? colors.primary : colors.onPrimary)
+                        .frame(width: 40, height: 40)
+                        .background(bubble.isOwn ? colors.onPrimary : colors.primary, in: Circle())
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(media.name)
+                            .textStyle(AppType.labelLarge)
+                            .foregroundStyle(primary)
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                        Text(ChatFormat.size(media.size))
+                            .textStyle(AppType.labelMedium)
+                            .foregroundStyle(secondary)
+                    }
+                }
+                .frame(maxWidth: mediaWidth, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func videoBadge(_ media: BubbleMedia) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            Image(systemName: "play.fill")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(colors.onSurface)
+                .frame(width: 48, height: 48)
+                .glassSurface(Circle())
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if let duration = media.durationMs {
+                Text(ChatFormat.duration(milliseconds: duration))
+                    .textStyle(AppType.labelSmall)
+                    .foregroundStyle(colors.onSurface)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .glassSurface(Capsule())
+                    .padding(8)
+            }
+        }
+    }
+
+    private func mediaHeight(_ media: BubbleMedia) -> CGFloat {
+        guard let width = media.width, let height = media.height, width > 0, height > 0 else {
+            return mediaWidth * 3 / 4
+        }
+        return min(max(mediaWidth * CGFloat(height) / CGFloat(width), 120), 320)
     }
 
     private var metaSpacer: Text {

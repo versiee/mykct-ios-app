@@ -23,9 +23,15 @@ private actor FakeListRepository: ChatRepositoryProtocol {
         ChatPage(messages: [], hasMore: false)
     }
 
-    func send(chatID: String, clientID: String, content: String) async throws -> ChatMessage {
+    func send(chatID: String, clientID: String, content: String, attachmentIDs: [String]) async throws -> ChatMessage {
         throw APIError.cancelled
     }
+
+    func createAttachment(chatID: String, draft: AttachmentDraft) async throws -> UploadForm {
+        throw APIError.cancelled
+    }
+
+    func upload(_ form: UploadForm, file: URL) async throws {}
 
     func delete(chatID: String, seq: Int) async throws {}
 

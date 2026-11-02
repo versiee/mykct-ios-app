@@ -6,6 +6,7 @@
 import Foundation
 
 private let maxLength = 4096
+private let maxAttachments = 10
 
 @Observable
 final class ChatViewModel {
@@ -46,6 +47,10 @@ final class ChatViewModel {
 
     var items: [ChatItem] {
         ChatTimeline.items(messages: state.messages, pending: state.pending, userID: userID)
+    }
+
+    var canAttach: Bool {
+        state.chat.canWrite && state.drafts.count + state.preparing < maxAttachments
     }
 
     // MARK: - Intents
@@ -105,15 +110,36 @@ final class ChatViewModel {
         loadOlder()
     }
 
+    func attach(_ media: PickedMedia) {
+        guard canAttach else { return }
+
+        state.preparing += 1
+        Task {
+            defer { state.preparing -= 1 }
+            do {
+                state.drafts.append(try await ChatMediaPreparer.prepare(media))
+            } catch {
+                state.notice = ErrorText.message(for: error) ?? "Не удалось подготовить вложение"
+            }
+        }
+    }
+
+    func removeDraft(_ id: UUID) {
+        state.drafts.removeAll { $0.id == id }
+    }
+
     func send() {
         let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard state.chat.canWrite, !content.isEmpty else { return }
+        let attachments = state.drafts
+        guard state.chat.canWrite, state.preparing == 0, !content.isEmpty || !attachments.isEmpty else { return }
 
         draft = ""
+        state.drafts = []
         let pending = PendingMessage(
             clientID: UUID().uuidString.lowercased(),
             content: content,
-            createdAt: .now
+            createdAt: .now,
+            attachments: attachments
         )
         state.pending.append(pending)
         deliver(pending.clientID, after: 0)
@@ -155,6 +181,10 @@ final class ChatViewModel {
 
     func dismissNotice() {
         state.notice = nil
+    }
+
+    func report(_ notice: String) {
+        state.notice = notice
     }
 
     func receive(_ event: ChatEvent) {
@@ -221,19 +251,51 @@ final class ChatViewModel {
     private func deliver(_ clientID: String, after delay: TimeInterval) {
         guard let index = state.pending.firstIndex(where: { $0.clientID == clientID }) else { return }
         state.pending[index].failure = nil
-        let content = state.pending[index].content
+        let pending = state.pending[index]
 
         sendTasks[clientID] = Task {
             do {
                 if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
-                let message = try await repository.send(chatID: chatID, clientID: clientID, content: content)
+                var ids: [String] = []
+                for attachment in pending.attachments {
+                    ids.append(try await upload(attachment, of: clientID))
+                }
+                let message = try await repository.send(
+                    chatID: chatID,
+                    clientID: clientID,
+                    content: pending.content,
+                    attachmentIDs: ids
+                )
+                keep(pending.attachments, as: ids)
                 state.pending.removeAll { $0.clientID == clientID }
                 insert(message)
                 onEvent(.message(message))
             } catch {
+                if (error as? APIError)?.code == "ATTACHMENT_NOT_UPLOADED",
+                   let index = state.pending.firstIndex(where: { $0.clientID == clientID }) {
+                    state.pending[index].uploaded = [:]
+                }
                 if !ErrorText.isCancellation(error) { fail(clientID, with: error) }
             }
             sendTasks[clientID] = nil
+        }
+    }
+
+    private func upload(_ attachment: AttachmentDraft, of clientID: String) async throws -> String {
+        let pending = state.pending.first { $0.clientID == clientID }
+        if let id = pending?.uploaded[attachment.id] { return id }
+
+        let form = try await repository.createAttachment(chatID: chatID, draft: attachment)
+        try await repository.upload(form, file: attachment.fileURL)
+        if let index = state.pending.firstIndex(where: { $0.clientID == clientID }) {
+            state.pending[index].uploaded[attachment.id] = form.attachmentID
+        }
+        return form.attachmentID
+    }
+
+    private func keep(_ attachments: [AttachmentDraft], as ids: [String]) {
+        for (attachment, id) in zip(attachments, ids) {
+            ChatMediaCache.shared.store(attachment.fileURL, id: id, name: attachment.name)
         }
     }
 

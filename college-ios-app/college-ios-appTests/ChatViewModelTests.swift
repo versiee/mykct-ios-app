@@ -17,6 +17,9 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
     private(set) var cursors: [ChatPageCursor] = []
     private(set) var sentClientIDs: [String] = []
     private(set) var deleted: [Int] = []
+    private(set) var sentAttachmentIDs: [[String]] = []
+    private(set) var uploadedIDs: [String] = []
+    private var created = 0
     private var latest: ChatPage
     private var older: ChatPage
     private var newer: ChatPage
@@ -49,11 +52,21 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
         }
     }
 
-    func send(chatID: String, clientID: String, content: String) async throws -> ChatMessage {
+    func send(chatID: String, clientID: String, content: String, attachmentIDs: [String]) async throws -> ChatMessage {
         sentClientIDs.append(clientID)
+        sentAttachmentIDs.append(attachmentIDs)
         if !sendFailures.isEmpty { throw sendFailures.removeFirst() }
         seq += 1
         return ChatMessage(chatID: chatID, seq: seq, clientID: clientID, sender: me, content: content, createdAt: .now)
+    }
+
+    func createAttachment(chatID: String, draft: AttachmentDraft) async throws -> UploadForm {
+        created += 1
+        return UploadForm(attachmentID: "att-\(created)", url: draft.fileURL, fields: [:])
+    }
+
+    func upload(_ form: UploadForm, file: URL) async throws {
+        uploadedIDs.append(form.attachmentID)
     }
 
     func delete(chatID: String, seq: Int) async throws {
@@ -217,6 +230,46 @@ struct ChatViewModelTests {
         await eventually { viewModel.state.notice != nil }
         #expect(viewModel.state.messages.last?.isDeleted == false)
         #expect(viewModel.state.notice == "Только админ")
+    }
+
+    @Test("Вложения: создание, загрузка, затем сообщение с их id")
+    func sendsAttachments() async throws {
+        let repository = FakeChatRepository()
+        let viewModel = await model(repository)
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).pdf")
+        try Data("PDF".utf8).write(to: file)
+
+        viewModel.attach(.file(file))
+        await eventually { viewModel.state.drafts.count == 1 }
+        viewModel.send()
+        await eventually { viewModel.state.pending.isEmpty }
+
+        #expect(await repository.uploadedIDs == ["att-1"])
+        #expect(await repository.sentAttachmentIDs == [["att-1"]])
+        #expect(viewModel.state.drafts.isEmpty)
+    }
+
+    @Test("ATTACHMENT_NOT_UPLOADED: повтор загружает вложение заново")
+    func reuploadsAfterConflict() async throws {
+        let repository = FakeChatRepository(sendFailures: [
+            APIError.api(code: "ATTACHMENT_NOT_UPLOADED", message: "Загрузите файл заново", status: 409),
+        ])
+        let viewModel = await model(repository)
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
+        try Data("txt".utf8).write(to: file)
+
+        viewModel.attach(.file(file))
+        await eventually { viewModel.state.drafts.count == 1 }
+        viewModel.send()
+        await eventually { viewModel.state.pending.first?.failure != nil }
+        #expect(viewModel.state.pending.first?.failure == "Загрузите файл заново")
+
+        let clientID = try #require(viewModel.state.pending.first?.clientID)
+        viewModel.retry(clientID)
+        await eventually { viewModel.state.pending.isEmpty }
+
+        #expect(await repository.uploadedIDs == ["att-1", "att-2"])
+        #expect(await repository.sentAttachmentIDs == [["att-1"], ["att-2"]])
     }
 
     @Test("Не админ ничего не удаляет")

@@ -65,6 +65,22 @@ nonisolated enum ChatParsing {
         )
     }
 
+    static func uploadForm(from dto: AttachmentUploadDTO) -> UploadForm? {
+        guard !dto.id.isEmpty, let form = dto.upload, let url = URL(string: form.url) else { return nil }
+        return UploadForm(attachmentID: dto.id, url: url, fields: form.fields)
+    }
+
+    static func attachmentRequest(from draft: AttachmentDraft) -> AttachmentRequestDTO {
+        AttachmentRequestDTO(
+            name: draft.name,
+            size: draft.size,
+            width: draft.width,
+            height: draft.height,
+            durationMs: draft.durationMs,
+            thumb: draft.thumb?.base64EncodedString()
+        )
+    }
+
     static func event(named name: String, data: Data, decoder: JSONDecoder = JSONDecoder()) -> ChatEvent? {
         switch name {
         case "ready":

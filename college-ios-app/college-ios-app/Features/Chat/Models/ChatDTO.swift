@@ -157,6 +157,50 @@ nonisolated struct SendMessageDTO: Encodable, Sendable {
     }
 }
 
+nonisolated struct AttachmentRequestDTO: Encodable, Sendable {
+    let name: String
+    let size: Int
+    let width: Int?
+    let height: Int?
+    let durationMs: Int?
+    let thumb: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name, size, width, height, thumb
+        case durationMs = "duration_ms"
+    }
+}
+
+nonisolated struct UploadFormDTO: Decodable, Sendable {
+    let url: String
+    let fields: [String: String]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        url = try container.decodeIfPresent(String.self, forKey: .url) ?? ""
+        fields = try container.decodeIfPresent([String: String].self, forKey: .fields) ?? [:]
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case url, fields
+    }
+}
+
+nonisolated struct AttachmentUploadDTO: Decodable, Sendable {
+    let id: String
+    let upload: UploadFormDTO?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(String.self, forKey: .id) ?? ""
+        upload = try container.decodeIfPresent(UploadFormDTO.self, forKey: .upload)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, upload
+    }
+}
+
 nonisolated struct ChatCursorDTO: Decodable, Sendable {
     let id: String
     let lastSeq: Int

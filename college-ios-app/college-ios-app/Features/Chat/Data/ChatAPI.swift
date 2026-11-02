@@ -10,6 +10,7 @@ nonisolated protocol ChatAPIProtocol: Sendable {
     func messages(chatID: String, cursor: ChatPageCursor) async throws -> ChatMessagesDTO
     func send(chatID: String, request: SendMessageDTO) async throws -> ChatMessageDTO
     func delete(chatID: String, seq: Int) async throws
+    func createAttachment(chatID: String, request: AttachmentRequestDTO) async throws -> AttachmentUploadDTO
 }
 
 nonisolated final class ChatAPI: ChatAPIProtocol {
@@ -49,6 +50,16 @@ nonisolated final class ChatAPI: ChatAPIProtocol {
     func delete(chatID: String, seq: Int) async throws {
         let endpoint = Endpoint(path: "/api/mykct/v1/chats/\(chatID)/messages/\(seq)", method: .delete)
         _ = try await client.sendRaw(endpoint)
+    }
+
+    func createAttachment(chatID: String, request: AttachmentRequestDTO) async throws -> AttachmentUploadDTO {
+        let endpoint = Endpoint(
+            path: "/api/mykct/v1/chats/\(chatID)/attachments",
+            method: .post,
+            body: try encoder.encode(request),
+            contentType: "application/json"
+        )
+        return try await client.send(endpoint, as: AttachmentUploadDTO.self)
     }
 
     private static func queryItems(for cursor: ChatPageCursor) -> [URLQueryItem] {

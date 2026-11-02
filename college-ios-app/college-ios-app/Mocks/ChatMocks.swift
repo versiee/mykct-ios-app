@@ -15,6 +15,7 @@ actor MockChatRepository: ChatRepositoryProtocol {
     private var history: [String: [ChatMessage]]
     private var subscribers: [UUID: AsyncThrowingStream<ChatEvent, Error>.Continuation] = [:]
     private var failed: Set<String> = []
+    private var uploads: [String: ChatAttachment] = [:]
     private var tick = 0
 
     init(
@@ -45,7 +46,7 @@ actor MockChatRepository: ChatRepositoryProtocol {
         return ChatMocks.page(of: all, cursor: cursor, limit: 50)
     }
 
-    func send(chatID: String, clientID: String, content: String) async throws -> ChatMessage {
+    func send(chatID: String, clientID: String, content: String, attachmentIDs: [String]) async throws -> ChatMessage {
         try? await Task.sleep(for: .milliseconds(600))
         let user = await currentUser()
         guard let room = rooms.first(where: { $0.id == chatID }) else { throw ChatMocks.notFound }
@@ -72,11 +73,35 @@ actor MockChatRepository: ChatRepositoryProtocol {
             clientID: clientID,
             sender: sender,
             content: content,
-            createdAt: .now
+            createdAt: .now,
+            attachments: attachmentIDs.compactMap { uploads[$0] }
         )
         history[chatID, default: []].append(message)
         publish(.message(message))
         return message
+    }
+
+    func createAttachment(chatID: String, draft: AttachmentDraft) async throws -> UploadForm {
+        try? await Task.sleep(for: delay)
+        let id = UUID().uuidString.lowercased()
+        uploads[id] = ChatAttachment(
+            id: id,
+            kind: draft.kind,
+            mime: "",
+            name: draft.name,
+            size: draft.size,
+            width: draft.width,
+            height: draft.height,
+            durationMs: draft.durationMs,
+            thumb: draft.thumb,
+            url: draft.fileURL,
+            urlExpiresAt: nil
+        )
+        return UploadForm(attachmentID: id, url: draft.fileURL, fields: [:])
+    }
+
+    func upload(_ form: UploadForm, file: URL) async throws {
+        try? await Task.sleep(for: delay * 2)
     }
 
     func delete(chatID: String, seq: Int) async throws {
