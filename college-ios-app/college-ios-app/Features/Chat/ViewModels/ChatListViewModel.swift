@@ -51,6 +51,7 @@ final class ChatListViewModel {
         guard !isActive else { return }
         isActive = true
         Task { await refresh() }
+        if let conversation, conversation.isVisible { conversation.load() }
         listen()
     }
 

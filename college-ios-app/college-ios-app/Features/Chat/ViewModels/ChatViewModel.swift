@@ -53,7 +53,7 @@ final class ChatViewModel {
     func appear() {
         isVisible = true
         onEvent(.read(chatID: chatID, seq: state.chat.lastSeq))
-        if !state.isLoaded { load() }
+        load()
     }
 
     func disappear() {
@@ -194,6 +194,7 @@ final class ChatViewModel {
 
     private func fillGap() {
         guard state.isLoaded, gapTask == nil else { return }
+        guard ChatTimeline.contiguousEnd(of: state.messages) > 0 else { return load() }
 
         gapTask = Task {
             var hasMore = true
