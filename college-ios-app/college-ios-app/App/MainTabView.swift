@@ -10,6 +10,7 @@ import SwiftUI
 enum Tab: String {
     case schedule
     case home
+    case chat
     case settings
 }
 
@@ -17,10 +18,12 @@ struct MainTabView: View {
     @EnvironmentObject private var sessionViewModel: SessionViewModel
     @Environment(PushService.self) private var pushService
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
     @State private var selectedTab: Tab = .schedule
     @State private var homeViewModel = HomeViewModel()
     @State private var scheduleViewModel = ScheduleViewModel()
+    @State private var chatListViewModel = ChatListViewModel()
     @State private var isLoginPresented = false
     @State private var isStreakPresented = false
     @State private var isAccountPresented = false
@@ -55,6 +58,22 @@ struct MainTabView: View {
             }
             .tag(Tab.home)
 
+            NavigationStack(path: $chatListViewModel.path) {
+                ChatListScreen(
+                    viewModel: chatListViewModel,
+                    onLogin: { isLoginPresented = true },
+                    onReconnect: sessionViewModel.bootstrapAutoLogin
+                )
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) { accountButton }
+                }
+            }
+            .tabItem {
+                Label("Чаты", systemImage: "bubble.left.and.bubble.right")
+            }
+            .tag(Tab.chat)
+            .badge(chatListViewModel.state.unreadTotal)
+
             NavigationStack {
                 SettingsScreen()
                     .toolbar {
@@ -77,6 +96,18 @@ struct MainTabView: View {
                 group: updated.user?.academicGroup,
                 isBootstrapping: updated.isPending
             )
+            chatListViewModel.sync(
+                user: updated.user,
+                isBootstrapping: updated.isBootstrapping,
+                hasStoredSession: updated.hasStoredSession
+            )
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: chatListViewModel.resume()
+            case .background: chatListViewModel.suspend()
+            default: break
+            }
         }
         .onChange(of: pushService.pendingRoute, initial: true) { _, route in
             guard let route else { return }

@@ -1,0 +1,176 @@
+//
+//  ChatListViewModel.swift
+//  college-ios-app
+//
+
+import Foundation
+
+@Observable
+final class ChatListViewModel {
+
+    private(set) var state = ChatListState()
+    var path: [Chat.ID] = []
+
+    private let repository: ChatRepositoryProtocol
+
+    @ObservationIgnored private var conversation: ChatViewModel?
+    private var loadTask: Task<Void, Never>?
+    private var eventsTask: Task<Void, Never>?
+    private var isActive = true
+
+    init(repository: ChatRepositoryProtocol = AppDependencies.chatRepository) {
+        self.repository = repository
+    }
+
+    // MARK: - Intents
+
+    func sync(user: User?, isBootstrapping: Bool, hasStoredSession: Bool = false) {
+        let previous = state.user?.id
+
+        state.user = user
+        state.isBootstrapping = isBootstrapping
+        state.hasStoredSession = hasStoredSession
+
+        guard let user else {
+            clear()
+            return
+        }
+        guard previous != user.id else { return }
+
+        clear()
+        Task { await reload() }
+        listen()
+    }
+
+    func refresh() async {
+        guard state.isAuthenticated else { return }
+        await reload()
+    }
+
+    func resume() {
+        guard !isActive else { return }
+        isActive = true
+        Task { await refresh() }
+        listen()
+    }
+
+    func suspend() {
+        isActive = false
+        eventsTask?.cancel()
+        eventsTask = nil
+    }
+
+    func conversation(for id: Chat.ID) -> ChatViewModel {
+        if let conversation, conversation.chatID == id { return conversation }
+
+        let created = ChatViewModel(
+            chat: state.chats.first { $0.id == id } ?? .placeholder(id: id),
+            userID: state.user?.id ?? "",
+            isAdmin: state.user?.isAdmin == true,
+            repository: repository
+        ) { [weak self] event in
+            self?.apply(event)
+        }
+        conversation = created
+        return created
+    }
+
+    // MARK: - Loading
+
+    private func reload() async {
+        loadTask?.cancel()
+        let task = Task { await performLoad() }
+        loadTask = task
+        await task.value
+    }
+
+    private func performLoad() async {
+        do {
+            let chats = try await repository.chats()
+            try Task.checkCancellation()
+            state.chats = chats
+            state.error = nil
+            state.isDisabled = false
+            if let conversation, let chat = chats.first(where: { $0.id == conversation.chatID }) {
+                conversation.update(chat: chat)
+            }
+        } catch {
+            guard !ErrorText.isCancellation(error) else { return }
+            state.isDisabled = ErrorText.isFeatureDisabled(error)
+            state.error = ErrorText.message(for: error) ?? "Не удалось загрузить чаты"
+        }
+        state.isLoaded = true
+    }
+
+    // MARK: - Events
+
+    private func listen() {
+        guard eventsTask == nil, isActive, state.isAuthenticated else { return }
+
+        eventsTask = Task { [weak self, repository] in
+            do {
+                for try await event in repository.events() {
+                    self?.receive(event)
+                }
+            } catch {}
+            guard !Task.isCancelled else { return }
+            self?.eventsTask = nil
+        }
+    }
+
+    private func receive(_ event: ChatEvent) {
+        apply(event)
+        conversation?.receive(event)
+    }
+
+    private func apply(_ event: ChatEvent) {
+        switch event {
+        case .ready(let cursors):
+            let known = Dictionary(state.chats.map { ($0.id, $0.lastSeq) }, uniquingKeysWith: max)
+            if known != cursors { Task { await reload() } }
+
+        case .message(let message):
+            guard !message.isDeleted else { return }
+            guard let index = state.chats.firstIndex(where: { $0.id == message.chatID }) else {
+                Task { await reload() }
+                return
+            }
+            var chat = state.chats[index]
+            guard message.seq > (chat.lastMessage?.seq ?? 0) else { return }
+
+            chat.lastMessage = message
+            chat.lastSeq = max(chat.lastSeq, message.seq)
+            if message.sender.id != state.user?.id, state.user?.isAdmin != true, !isOpen(chat.id) {
+                chat.unreadCount += 1
+            }
+            state.chats.remove(at: index)
+            state.chats.insert(chat, at: 0)
+
+        case .messageDeleted(let chatID, let seq):
+            guard state.chats.contains(where: { $0.id == chatID && $0.lastMessage?.seq == seq }) else { return }
+            Task { await reload() }
+
+        case .read(let chatID, let seq):
+            guard let index = state.chats.firstIndex(where: { $0.id == chatID }),
+                  seq >= state.chats[index].lastSeq
+            else { return }
+            state.chats[index].unreadCount = 0
+        }
+    }
+
+    private func isOpen(_ chatID: Chat.ID) -> Bool {
+        conversation?.chatID == chatID && conversation?.isVisible == true
+    }
+
+    private func clear() {
+        loadTask?.cancel()
+        eventsTask?.cancel()
+        eventsTask = nil
+        conversation = nil
+        path = []
+        state.chats = []
+        state.error = nil
+        state.isDisabled = false
+        state.isLoaded = false
+    }
+}

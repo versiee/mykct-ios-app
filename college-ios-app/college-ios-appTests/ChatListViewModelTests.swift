@@ -1,0 +1,109 @@
+//
+//  ChatListViewModelTests.swift
+//  college-ios-appTests
+//
+
+import Foundation
+import Testing
+@testable import college_ios_app
+
+private actor FakeListRepository: ChatRepositoryProtocol {
+    nonisolated let stream: AsyncThrowingStream<ChatEvent, Error>
+    nonisolated let feed: AsyncThrowingStream<ChatEvent, Error>.Continuation
+    private let rooms: [Chat]
+
+    init(rooms: [Chat]) {
+        (stream, feed) = AsyncThrowingStream<ChatEvent, Error>.makeStream()
+        self.rooms = rooms
+    }
+
+    func chats() async throws -> [Chat] { rooms }
+
+    func messages(chatID: String, cursor: ChatPageCursor) async throws -> ChatPage {
+        ChatPage(messages: [], hasMore: false)
+    }
+
+    func send(chatID: String, clientID: String, content: String) async throws -> ChatMessage {
+        throw APIError.cancelled
+    }
+
+    func delete(chatID: String, seq: Int) async throws {}
+
+    nonisolated func events() -> AsyncThrowingStream<ChatEvent, Error> { stream }
+}
+
+private func user(_ id: String, role: String = "student") -> User {
+    User(id: id, username: id, role: role, academicGroup: "ИТ24-11", profile: nil, subgroup: nil, englishGroup: nil)
+}
+
+private func message(_ seq: Int, in chatID: String, from sender: String) -> ChatMessage {
+    ChatMessage(chatID: chatID, seq: seq, clientID: "c\(seq)", sender: ChatSender(id: sender, name: sender), content: "текст")
+}
+
+private let rooms = [
+    Chat(id: "group", kind: .group, title: "ИТ24-11", lastSeq: 5, canWrite: true, unreadCount: 0,
+         lastMessage: message(5, in: "group", from: "i24s0102")),
+    Chat(id: "profile", kind: .profile, title: "Профиль BE", lastSeq: 3, canWrite: true, unreadCount: 0,
+         lastMessage: message(3, in: "profile", from: "i24s0102")),
+]
+
+@MainActor
+private func eventually(_ condition: () -> Bool) async {
+    for _ in 0..<400 where !condition() {
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+@MainActor
+private func loaded(as current: User) async -> (ChatListViewModel, FakeListRepository) {
+    let repository = FakeListRepository(rooms: rooms)
+    let viewModel = ChatListViewModel(repository: repository)
+    viewModel.sync(user: current, isBootstrapping: false)
+    await eventually { viewModel.state.isLoaded }
+    return (viewModel, repository)
+}
+
+@Suite("Список чатов")
+@MainActor
+struct ChatListViewModelTests {
+
+    @Test("Входящее поднимает чат наверх и добавляет непрочитанное")
+    func incomingMovesChatUp() async {
+        let (viewModel, repository) = await loaded(as: user("me"))
+
+        repository.feed.yield(.message(message(4, in: "profile", from: "i24s0117")))
+        await eventually { viewModel.state.chats.first?.id == "profile" }
+
+        #expect(viewModel.state.chats.map(\.id) == ["profile", "group"])
+        #expect(viewModel.state.chats.first?.unreadCount == 1)
+        #expect(viewModel.state.chats.first?.lastMessage?.seq == 4)
+        #expect(viewModel.state.unreadTotal == 1)
+    }
+
+    @Test("Своё сообщение и сообщения у админа не копят непрочитанные")
+    func ownAndAdminStayRead() async {
+        let (student, studentFeed) = await loaded(as: user("me"))
+        studentFeed.feed.yield(.message(message(4, in: "profile", from: "me")))
+        await eventually { student.state.chats.first?.id == "profile" }
+        #expect(student.state.unreadTotal == 0)
+
+        let (admin, adminFeed) = await loaded(as: user("admin1", role: "admin"))
+        adminFeed.feed.yield(.message(message(4, in: "profile", from: "i24s0117")))
+        await eventually { admin.state.chats.first?.id == "profile" }
+        #expect(admin.state.unreadTotal == 0)
+    }
+
+    @Test("Открытый чат не копит непрочитанные, повтор по seq игнорируется")
+    func openChatStaysRead() async {
+        let (viewModel, repository) = await loaded(as: user("me"))
+        let conversation = viewModel.conversation(for: "profile")
+        conversation.appear()
+
+        repository.feed.yield(.message(message(4, in: "profile", from: "i24s0117")))
+        repository.feed.yield(.message(message(4, in: "profile", from: "i24s0117")))
+        await eventually { conversation.state.messages.count == 1 }
+
+        #expect(viewModel.state.chats.first { $0.id == "profile" }?.unreadCount == 0)
+        #expect(conversation.state.messages.map(\.seq) == [4])
+    }
+}
