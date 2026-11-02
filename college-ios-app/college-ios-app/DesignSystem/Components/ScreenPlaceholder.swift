@@ -1,11 +1,11 @@
 //
-//  HomePlaceholder.swift
+//  ScreenPlaceholder.swift
 //  college-ios-app
 //
 
 import SwiftUI
 
-struct HomePlaceholder<Content: View>: View {
+struct ScreenPlaceholder<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {

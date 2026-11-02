@@ -1,11 +1,11 @@
 //
-//  HomeFailure.swift
+//  ScreenFailure.swift
 //  college-ios-app
 //
 
 import SwiftUI
 
-struct HomeFailure: View {
+struct ScreenFailure: View {
     @Environment(\.colors) private var colors
 
     let message: String
@@ -13,7 +13,7 @@ struct HomeFailure: View {
     let onRetry: (() -> Void)?
 
     var body: some View {
-        HomePlaceholder {
+        ScreenPlaceholder {
             if onRetry == nil {
                 Image(systemName: "pause.circle")
                     .font(.system(size: 40))
@@ -39,7 +39,7 @@ struct HomeFailure: View {
 }
 
 #Preview {
-    HomeFailure(message: "Не удалось загрузить посещаемость", onRetry: {})
+    ScreenFailure(message: "Не удалось загрузить посещаемость", onRetry: {})
         .padding(.horizontal, Metrics.screenPadding)
         .appBackground()
         .environment(\.colors, .dark)

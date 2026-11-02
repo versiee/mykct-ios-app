@@ -50,13 +50,20 @@ struct HomeScreen: View {
     private func body(for gate: HomeGate) -> some View {
         switch gate {
         case .loading:
-            HomePlaceholder { Swirl().frame(width: 44, height: 44) }
+            ScreenPlaceholder { Swirl().frame(width: 44, height: 44) }
 
         case .invite:
-            SignInInvite(onLogin: onLogin)
+            SignInInvite(
+                title: "Посещаемость и баллы",
+                message: """
+                    Стрик посещений, отметки по парам и баллы по предметам колледж отдаёт только \
+                    вошедшим. Нужен корпоративный логин и пароль.
+                    """,
+                onLogin: onLogin
+            )
 
         case .offline:
-            HomeFailure(message: "Нет связи с сервером", onRetry: onReconnect)
+            ScreenFailure(message: "Нет связи с сервером", onRetry: onReconnect)
 
         case .content:
             content
@@ -107,10 +114,10 @@ struct HomeScreen: View {
     private func attendanceBody(for phase: Phase) -> some View {
         switch phase {
         case .loading:
-            HomePlaceholder { Swirl().frame(width: 44, height: 44) }
+            ScreenPlaceholder { Swirl().frame(width: 44, height: 44) }
 
         case .error:
-            HomeFailure(
+            ScreenFailure(
                 message: state.error ?? "Не удалось загрузить посещаемость",
                 onRetry: state.attendanceDisabled ? nil : { Task { await viewModel.refresh() } }
             )
@@ -123,7 +130,7 @@ struct HomeScreen: View {
     @ViewBuilder
     private var days: some View {
         if state.selectedDay.records.isEmpty {
-            HomePlaceholder {
+            ScreenPlaceholder {
                 Text("\(ScheduleFormat.dayTitle(state.selected)) - пар не было")
                     .textStyle(AppType.bodyLarge)
                     .foregroundStyle(colors.onSurfaceVariant)
@@ -157,13 +164,13 @@ struct HomeScreen: View {
     private func performanceBody(for phase: Phase) -> some View {
         switch phase {
         case .loading:
-            HomePlaceholder { Swirl().frame(width: 44, height: 44) }
+            ScreenPlaceholder { Swirl().frame(width: 44, height: 44) }
 
         case .empty, .error:
             if let disabled = state.performanceDisabled {
-                HomeFailure(message: disabled, onRetry: nil)
+                ScreenFailure(message: disabled, onRetry: nil)
             } else {
-                HomePlaceholder {
+                ScreenPlaceholder {
                     Text("Колледж не отдал ни одного предмета")
                         .textStyle(AppType.bodyLarge)
                         .foregroundStyle(colors.onSurfaceVariant)

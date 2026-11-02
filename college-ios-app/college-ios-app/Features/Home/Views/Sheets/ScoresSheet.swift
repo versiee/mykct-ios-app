@@ -41,10 +41,10 @@ struct ScoresSheet: View {
     private func body(for phase: Phase) -> some View {
         switch phase {
         case .loading:
-            HomePlaceholder { Swirl().frame(width: 44, height: 44) }
+            ScreenPlaceholder { Swirl().frame(width: 44, height: 44) }
 
         case .error:
-            HomePlaceholder {
+            ScreenPlaceholder {
                 Text(scores.error ?? "Не удалось загрузить баллы")
                     .textStyle(AppType.bodyLarge)
                     .foregroundStyle(colors.onSurfaceVariant)
@@ -52,7 +52,7 @@ struct ScoresSheet: View {
             }
 
         case .empty:
-            HomePlaceholder {
+            ScreenPlaceholder {
                 Text("За это полугодие баллов нет")
                     .textStyle(AppType.bodyLarge)
                     .foregroundStyle(colors.onSurfaceVariant)

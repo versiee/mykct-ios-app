@@ -56,11 +56,11 @@ struct StreakSheet: View {
         if let streak = state.streak {
             content(for: streak)
         } else if let disabled = state.streakDisabled {
-            HomeFailure(message: disabled, onRetry: nil)
+            ScreenFailure(message: disabled, onRetry: nil)
         } else if state.isLoading {
-            HomePlaceholder { Swirl().frame(width: 44, height: 44) }
+            ScreenPlaceholder { Swirl().frame(width: 44, height: 44) }
         } else {
-            HomeFailure(message: "Не удалось загрузить стрик", retry: "Обновить") {
+            ScreenFailure(message: "Не удалось загрузить стрик", retry: "Обновить") {
                 Task { await viewModel.refresh() }
             }
         }
@@ -146,10 +146,10 @@ struct StreakSheet: View {
     private func leaderboard(for phase: Phase) -> some View {
         switch phase {
         case .loading:
-            HomePlaceholder { Swirl().frame(width: 44, height: 44) }
+            ScreenPlaceholder { Swirl().frame(width: 44, height: 44) }
 
         case .error:
-            HomeFailure(
+            ScreenFailure(
                 message: state.leaderboard.message ?? "Не удалось загрузить рейтинг",
                 retry: "Обновить"
             ) {
@@ -157,7 +157,7 @@ struct StreakSheet: View {
             }
 
         case .empty:
-            HomePlaceholder {
+            ScreenPlaceholder {
                 Text("Рейтинг пока недоступен")
                     .textStyle(AppType.bodyLarge)
                     .foregroundStyle(colors.onSurfaceVariant)
