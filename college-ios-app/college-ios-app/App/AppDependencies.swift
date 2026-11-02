@@ -74,4 +74,14 @@ enum AppDependencies {
         return live
 #endif
     }()
+
+    static let chatRepository: ChatRepositoryProtocol = {
+        let live = ChatRepository(api: ChatAPI(client: authenticatedClient))
+#if DEBUG
+        let session = authSession
+        return AppEnvironment.usesMockData ? MockChatRepository { await session.currentUser } : live
+#else
+        return live
+#endif
+    }()
 }
