@@ -19,6 +19,7 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
     private(set) var deleted: [Int] = []
     private(set) var sentAttachmentIDs: [[String]] = []
     private(set) var uploadedIDs: [String] = []
+    private(set) var readMarks: [Int] = []
     private var created = 0
     private var latest: ChatPage
     private var older: ChatPage
@@ -67,6 +68,14 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
 
     func upload(_ form: UploadForm, file: URL) async throws {
         uploadedIDs.append(form.attachmentID)
+    }
+
+    func markRead(chatID: String, seq: Int) async throws {
+        readMarks.append(seq)
+    }
+
+    func members(chatID: String) async throws -> [ChatMember] {
+        [ChatMember(id: "i24s0102", name: "Анна", role: "student")]
     }
 
     func delete(chatID: String, seq: Int) async throws {
@@ -270,6 +279,29 @@ struct ChatViewModelTests {
 
         #expect(await repository.uploadedIDs == ["att-1", "att-2"])
         #expect(await repository.sentAttachmentIDs == [["att-1"], ["att-2"]])
+    }
+
+    @Test("Прочтение: отметка последнего seq один раз, у админа - никогда")
+    func marksRead() async throws {
+        let repository = FakeChatRepository(latest: ChatPage(messages: [message(1), message(2)], hasMore: false))
+        let viewModel = await model(repository)
+
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(await repository.readMarks == [2])
+
+        viewModel.setAtBottom(false)
+        viewModel.receive(.message(message(3)))
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(await repository.readMarks == [2])
+
+        viewModel.setAtBottom(true)
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(await repository.readMarks == [2, 3])
+
+        let adminRepository = FakeChatRepository(latest: ChatPage(messages: [message(1)], hasMore: false))
+        _ = await model(adminRepository, isAdmin: true)
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(await adminRepository.readMarks.isEmpty)
     }
 
     @Test("Не админ ничего не удаляет")

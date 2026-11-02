@@ -121,6 +121,20 @@ struct ChatParsingTests {
         #expect((json["attachment_ids"] as? [String])?.isEmpty == true)
     }
 
+    @Test("Участники: пустое имя заменяется логином")
+    func members() throws {
+        let dto = try decode(ChatMembersDTO.self, #"""
+            {"members": [{"id": "i25s0001", "name": "Иванов Иван", "role": "student"},
+                         {"id": "i25s0002", "name": "", "role": "student"},
+                         {"name": "без id"}]}
+            """#)
+
+        #expect(ChatParsing.members(from: dto) == [
+            ChatMember(id: "i25s0001", name: "Иванов Иван", role: "student"),
+            ChatMember(id: "i25s0002", name: "i25s0002", role: "student"),
+        ])
+    }
+
     @Test("События потока")
     func events() {
         let ready = ChatParsing.event(

@@ -175,7 +175,9 @@ final class ChatListViewModel {
 
             chat.lastMessage = message
             chat.lastSeq = max(chat.lastSeq, message.seq)
-            if message.sender.id != state.user?.id, state.user?.isAdmin != true, !isOpen(chat.id) {
+            if message.sender.id == state.user?.id {
+                chat.unreadCount = 0
+            } else if state.user?.isAdmin != true, !isOpen(chat.id) {
                 chat.unreadCount += 1
             }
             state.chats.remove(at: index)
@@ -186,10 +188,9 @@ final class ChatListViewModel {
             Task { await reload() }
 
         case .read(let chatID, let seq):
-            guard let index = state.chats.firstIndex(where: { $0.id == chatID }),
-                  seq >= state.chats[index].lastSeq
-            else { return }
-            state.chats[index].unreadCount = 0
+            guard let index = state.chats.firstIndex(where: { $0.id == chatID }) else { return }
+            let unread = max(state.chats[index].lastSeq - seq, 0)
+            state.chats[index].unreadCount = min(state.chats[index].unreadCount, unread)
         }
     }
 

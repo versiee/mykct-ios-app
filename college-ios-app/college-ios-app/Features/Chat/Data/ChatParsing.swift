@@ -65,6 +65,12 @@ nonisolated enum ChatParsing {
         )
     }
 
+    static func members(from dto: ChatMembersDTO) -> [ChatMember] {
+        dto.members
+            .filter { !$0.id.isEmpty }
+            .map { ChatMember(id: $0.id, name: $0.name.isEmpty ? $0.id : $0.name, role: $0.role) }
+    }
+
     static func uploadForm(from dto: AttachmentUploadDTO) -> UploadForm? {
         guard !dto.id.isEmpty, let form = dto.upload, let url = URL(string: form.url) else { return nil }
         return UploadForm(attachmentID: dto.id, url: url, fields: form.fields)

@@ -116,6 +116,21 @@ actor MockChatRepository: ChatRepositoryProtocol {
         publish(.messageDeleted(chatID: chatID, seq: seq))
     }
 
+    func markRead(chatID: String, seq: Int) async throws {
+        if let index = rooms.firstIndex(where: { $0.id == chatID }) {
+            rooms[index].unreadCount = 0
+        }
+    }
+
+    func members(chatID: String) async throws -> [ChatMember] {
+        try? await Task.sleep(for: delay)
+        let senders = (history[chatID] ?? []).map(\.sender).filter { !$0.id.isEmpty && $0.id != ChatMocks.office.id }
+        let unique = Dictionary(senders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }).values
+        return unique
+            .map { ChatMember(id: $0.id, name: $0.name, role: "student") }
+            .sorted { $0.name < $1.name }
+    }
+
     nonisolated func events() -> AsyncThrowingStream<ChatEvent, Error> {
         let (stream, continuation) = AsyncThrowingStream<ChatEvent, Error>.makeStream()
         let id = UUID()

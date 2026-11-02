@@ -201,6 +201,40 @@ nonisolated struct AttachmentUploadDTO: Decodable, Sendable {
     }
 }
 
+nonisolated struct ReadMarkDTO: Encodable, Sendable {
+    let seq: Int
+}
+
+nonisolated struct ChatMemberDTO: Decodable, Sendable {
+    let id: String
+    let name: String
+    let role: String
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(String.self, forKey: .id) ?? ""
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        role = try container.decodeIfPresent(String.self, forKey: .role) ?? ""
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, role
+    }
+}
+
+nonisolated struct ChatMembersDTO: Decodable, Sendable {
+    let members: [ChatMemberDTO]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        members = try container.decodeIfPresent([ChatMemberDTO].self, forKey: .members) ?? []
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case members
+    }
+}
+
 nonisolated struct ChatCursorDTO: Decodable, Sendable {
     let id: String
     let lastSeq: Int

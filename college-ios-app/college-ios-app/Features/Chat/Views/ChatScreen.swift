@@ -23,6 +23,7 @@ struct ChatScreen: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var viewer: BubbleMedia?
     @State private var document: URL?
+    @State private var isMembersPresented = false
 
     private var state: ChatState { viewModel.state }
 
@@ -33,6 +34,27 @@ struct ChatScreen: View {
             .navigationTitle(state.chat.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isMembersPresented = true
+                        viewModel.loadMembers()
+                    } label: {
+                        Image(systemName: "person.2")
+                    }
+                    .accessibilityLabel("Участники")
+                }
+            }
+            .sheet(isPresented: $isMembersPresented) {
+                MembersSheet(
+                    title: state.chat.title,
+                    members: state.members,
+                    error: state.membersError,
+                    onRetry: viewModel.loadMembers
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
             .onAppear(perform: viewModel.appear)
             .onDisappear(perform: viewModel.disappear)
             .photosPicker(
@@ -122,6 +144,7 @@ struct ChatScreen: View {
             if new.isNearTop { viewModel.loadOlder() }
             if isAwayFromBottom != new.isAwayFromBottom {
                 withAnimation(.snappy) { isAwayFromBottom = new.isAwayFromBottom }
+                viewModel.setAtBottom(!new.isAwayFromBottom)
             }
         }
         .onChange(of: state.isLoadingOlder) { _, isLoading in

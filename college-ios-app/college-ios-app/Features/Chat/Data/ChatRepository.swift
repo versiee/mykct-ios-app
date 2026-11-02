@@ -12,6 +12,8 @@ nonisolated protocol ChatRepositoryProtocol: Sendable {
     func delete(chatID: String, seq: Int) async throws
     func createAttachment(chatID: String, draft: AttachmentDraft) async throws -> UploadForm
     func upload(_ form: UploadForm, file: URL) async throws
+    func markRead(chatID: String, seq: Int) async throws
+    func members(chatID: String) async throws -> [ChatMember]
     func events() -> AsyncThrowingStream<ChatEvent, Error>
 }
 
@@ -57,6 +59,14 @@ nonisolated final class ChatRepository: ChatRepositoryProtocol {
 
     func upload(_ form: UploadForm, file: URL) async throws {
         try await uploader.upload(form, file: file)
+    }
+
+    func markRead(chatID: String, seq: Int) async throws {
+        try await api.markRead(chatID: chatID, seq: seq)
+    }
+
+    func members(chatID: String) async throws -> [ChatMember] {
+        ChatParsing.members(from: try await api.members(chatID: chatID))
     }
 
     func events() -> AsyncThrowingStream<ChatEvent, Error> {

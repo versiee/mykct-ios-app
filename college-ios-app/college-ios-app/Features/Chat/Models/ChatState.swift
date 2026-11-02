@@ -29,6 +29,8 @@ nonisolated struct ChatState: Equatable, Sendable {
     var error: String?
     var olderError: String?
     var notice: String?
+    var members: [ChatMember]?
+    var membersError: String?
 
     var hasContent: Bool { !messages.isEmpty || !pending.isEmpty }
 

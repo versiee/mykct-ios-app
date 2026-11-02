@@ -33,6 +33,10 @@ private actor FakeListRepository: ChatRepositoryProtocol {
 
     func upload(_ form: UploadForm, file: URL) async throws {}
 
+    func markRead(chatID: String, seq: Int) async throws {}
+
+    func members(chatID: String) async throws -> [ChatMember] { [] }
+
     func delete(chatID: String, seq: Int) async throws {}
 
     nonisolated func events() -> AsyncThrowingStream<ChatEvent, Error> { stream }
@@ -97,6 +101,23 @@ struct ChatListViewModelTests {
         adminFeed.feed.yield(.message(message(4, in: "profile", from: "i24s0117")))
         await eventually { admin.state.chats.first?.id == "profile" }
         #expect(admin.state.unreadTotal == 0)
+    }
+
+    @Test("Прочтение с другого устройства: непрочитанные - last_seq минус отметка")
+    func readFromOtherDevice() async {
+        let (viewModel, repository) = await loaded(as: user("me"))
+        for seq in 6...9 {
+            repository.feed.yield(.message(message(seq, in: "group", from: "i24s0117")))
+        }
+        await eventually { viewModel.state.chats.first { $0.id == "group" }?.unreadCount == 4 }
+
+        repository.feed.yield(.read(chatID: "group", seq: 8))
+        await eventually { viewModel.state.chats.first { $0.id == "group" }?.unreadCount == 1 }
+        #expect(viewModel.state.chats.first { $0.id == "group" }?.unreadCount == 1)
+
+        repository.feed.yield(.message(message(10, in: "group", from: "me")))
+        await eventually { viewModel.state.chats.first { $0.id == "group" }?.lastSeq == 10 }
+        #expect(viewModel.state.chats.first { $0.id == "group" }?.unreadCount == 0)
     }
 
     @Test("Открытый чат не копит непрочитанные, повтор по seq игнорируется")

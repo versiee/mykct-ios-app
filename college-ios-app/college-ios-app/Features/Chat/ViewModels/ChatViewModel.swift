@@ -30,6 +30,9 @@ final class ChatViewModel {
     private var olderTask: Task<Void, Never>?
     private var gapTask: Task<Void, Never>?
     private var sendTasks: [String: Task<Void, Never>] = [:]
+    private var readTask: Task<Void, Never>?
+    private var readSeq = 0
+    private var isAtBottom = true
 
     init(
         chat: Chat,
@@ -68,6 +71,23 @@ final class ChatViewModel {
     func disappear() {
         isVisible = false
         onVisibility(false)
+    }
+
+    func setAtBottom(_ isAtBottom: Bool) {
+        self.isAtBottom = isAtBottom
+        markRead()
+    }
+
+    func loadMembers() {
+        state.membersError = nil
+        Task {
+            do {
+                state.members = try await repository.members(chatID: chatID)
+            } catch {
+                guard !ErrorText.isCancellation(error) else { return }
+                state.membersError = ErrorText.message(for: error) ?? "Не удалось загрузить участников"
+            }
+        }
     }
 
     func update(chat: Chat) {
@@ -214,6 +234,7 @@ final class ChatViewModel {
         state.olderError = nil
         state.isLoaded = true
         dropDelivered()
+        markRead()
     }
 
     private func insert(_ message: ChatMessage) {
@@ -225,6 +246,24 @@ final class ChatViewModel {
             state.pending.removeAll { $0.clientID == message.clientID }
         }
         if message.seq > last + 1 { fillGap() }
+        markRead()
+    }
+
+    private func markRead() {
+        guard isVisible, isAtBottom, !isAdmin, readTask == nil,
+              let newest = state.messages.last?.seq, newest > readSeq
+        else { return }
+
+        readTask = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            let seq = state.messages.last?.seq ?? 0
+            if isVisible, seq > readSeq, (try? await repository.markRead(chatID: chatID, seq: seq)) != nil {
+                readSeq = seq
+                onEvent(.read(chatID: chatID, seq: seq))
+            }
+            readTask = nil
+            if isVisible, (state.messages.last?.seq ?? 0) > readSeq { markRead() }
+        }
     }
 
     private func fillGap() {

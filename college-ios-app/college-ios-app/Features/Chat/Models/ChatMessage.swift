@@ -47,6 +47,12 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable {
     }
 }
 
+nonisolated struct ChatMember: Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let role: String
+}
+
 nonisolated enum ChatPageCursor: Equatable, Sendable {
     case latest
     case before(Int)
