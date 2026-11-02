@@ -199,7 +199,11 @@ public nonisolated final class AFHTTPClient: HTTPClientProtocol {
                     method: endpoint.method.rawValue,
                     statusCode: http.statusCode
                 )
-                throw APIError.from(statusCode: http.statusCode, data: response.data)
+                throw APIError.from(
+                    statusCode: http.statusCode,
+                    data: response.data,
+                    retryAfter: http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+                )
             }
             if let error = response.error {
                 CrashlyticsLogger.logNetworkError(

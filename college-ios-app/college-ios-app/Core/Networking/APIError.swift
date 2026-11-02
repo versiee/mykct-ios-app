@@ -21,8 +21,9 @@ public enum APIError: LocalizedError, Sendable {
     // Response errors
     case decodingFailed
     case unauthorized(message: String?)
-    case forbidden
+    case forbidden(code: String? = nil, message: String? = nil)
     case notFound
+    case rateLimited(message: String?, retryAfter: TimeInterval?)
     case server(code: Int)
     case statusCode(Int, Data?)
     case api(code: String, message: String, status: Int)
@@ -36,12 +37,17 @@ public enum APIError: LocalizedError, Sendable {
     case refreshFailed
     case keychainError(status: OSStatus)
     
-    public static func from(statusCode: Int, data: Data?) -> APIError {
+    public static func from(
+        statusCode: Int,
+        data: Data?,
+        retryAfter: TimeInterval? = nil
+    ) -> APIError {
         let body = data.flatMap { try? JSONDecoder().decode(APIErrorBody.self, from: $0) }
 
         switch statusCode {
         case 401: return .unauthorized(message: body?.message)
-        case 403: return .forbidden
+        case 403: return .forbidden(code: body?.code, message: body?.message)
+        case 429: return .rateLimited(message: body?.message, retryAfter: retryAfter)
         default: break
         }
 
@@ -56,6 +62,14 @@ public enum APIError: LocalizedError, Sendable {
         }
     }
 
+    public var code: String? {
+        switch self {
+        case .forbidden(let code, _): code
+        case .api(let code, _, _): code
+        default: nil
+        }
+    }
+
     public var errorDescription: String? {
         switch self {
         case .invalidBaseURL: return "Неверный адрес сервера"
@@ -63,8 +77,9 @@ public enum APIError: LocalizedError, Sendable {
         case .cancelled: return "Запрос отменён"
         case .decodingFailed: return "Не удалось разобрать ответ сервера"
         case .unauthorized(let message): return message ?? "Требуется авторизация"
-        case .forbidden: return "Доступ запрещён"
+        case .forbidden(_, let message): return message ?? "Доступ запрещён"
         case .notFound: return "Ресурс не найден"
+        case .rateLimited(let message, _): return message ?? "Слишком много запросов, попробуйте позже"
         case .server(let code): return "Ошибка сервера (\(code))"
         case .statusCode(let code, _): return "Сервер вернул код \(code)"
         case .api(_, let message, _): return message

@@ -118,4 +118,30 @@ struct APIErrorTests {
             return
         }
     }
+
+    @Test("403 сохраняет код и текст конверта")
+    func forbiddenKeepsEnvelope() {
+        let body = Data(#"{"code":"CHAT_READ_ONLY","message":"Писать могут только администраторы"}"#.utf8)
+        let error = APIError.from(statusCode: 403, data: body)
+
+        #expect(error.code == "CHAT_READ_ONLY")
+        #expect(error.errorDescription == "Писать могут только администраторы")
+        #expect(APIError.from(statusCode: 403, data: nil).errorDescription == "Доступ запрещён")
+    }
+
+    @Test("429 несёт Retry-After")
+    func rateLimitKeepsRetryAfter() {
+        let body = Data(#"{"code":"RATE_LIMIT_EXCEEDED","message":"Слишком часто"}"#.utf8)
+
+        guard case .rateLimited(let message, let retryAfter) = APIError.from(
+            statusCode: 429,
+            data: body,
+            retryAfter: 7
+        ) else {
+            Issue.record("ожидался кейс rateLimited")
+            return
+        }
+        #expect(message == "Слишком часто")
+        #expect(retryAfter == 7)
+    }
 }

@@ -220,7 +220,7 @@ struct HomeLeaderboardTests {
         "Выключенный рейтинг - не ошибка экрана",
         arguments: [
             APIError.notFound,
-            APIError.forbidden,
+            APIError.forbidden(),
             APIError.api(code: "LEADERBOARD_DISABLED", message: "Рейтинг отключён", status: 404),
             APIError.api(code: "NOT_FOUND", message: "Маршрут не найден", status: 404),
             APIError.api(code: "LEADERBOARD_FORBIDDEN", message: "Только студентам", status: 403),
