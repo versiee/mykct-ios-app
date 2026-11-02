@@ -40,23 +40,30 @@ nonisolated final class MockAuthAPI: AuthAPIProtocol {
 
     func signIn(username: String, password: String) async throws -> SignInResponse {
         if let error { throw error }
+        let isAdmin = username.lowercased().hasPrefix("admin")
         return SignInResponse(
             accessToken: "preview_access_token",
-            refreshToken: "preview_refresh_token",
+            refreshToken: isAdmin ? Self.adminRefreshToken : "preview_refresh_token",
             accessExpiresIn: 3600,
             refreshExpiresIn: 60 * 60 * 24 * 30,
-            user: user
+            user: isAdmin ? PreviewMocks.admin : user
         )
     }
 
     func getAccessToken(refreshToken: String) async throws -> AccessTokenResponse {
         if let error { throw error }
-        return AccessTokenResponse(accessToken: "preview_access_token", expiresIn: 3600, user: user)
+        return AccessTokenResponse(
+            accessToken: "preview_access_token",
+            expiresIn: 3600,
+            user: refreshToken == Self.adminRefreshToken ? PreviewMocks.admin : user
+        )
     }
 
     func refreshRefreshToken(refreshToken: String) async throws -> RefreshTokenResponse {
-        RefreshTokenResponse(refreshToken: "preview_refresh_token", expiresIn: 60 * 60 * 24 * 30)
+        RefreshTokenResponse(refreshToken: refreshToken, expiresIn: 60 * 60 * 24 * 30)
     }
+
+    private static let adminRefreshToken = "preview_refresh_token_admin"
 
     func signOut(refreshToken: String) async throws {}
 }
@@ -70,6 +77,16 @@ nonisolated enum PreviewMocks {
         profile: "BE",
         subgroup: nil,
         englishGroup: "B1.21"
+    )
+
+    static let admin = User(
+        id: "admin1",
+        username: "Администратор admin1",
+        role: "admin",
+        academicGroup: nil,
+        profile: nil,
+        subgroup: nil,
+        englishGroup: nil
     )
 
     @MainActor

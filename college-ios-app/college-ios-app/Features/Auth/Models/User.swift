@@ -26,6 +26,10 @@ public nonisolated struct User: Codable, Equatable, Sendable {
         role?.lowercased() == UserRole.student.rawValue
     }
 
+    public var isAdmin: Bool {
+        role?.lowercased() == UserRole.admin.rawValue
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, username, role
         case academicGroup = "academic_group"
