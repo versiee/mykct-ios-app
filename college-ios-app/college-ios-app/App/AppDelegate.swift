@@ -71,7 +71,8 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        let userInfo = notification.request.content.userInfo
+        return AppDependencies.pushService.shouldPresent(userInfo) ? [.banner, .list, .sound] : []
     }
 
     func userNotificationCenter(

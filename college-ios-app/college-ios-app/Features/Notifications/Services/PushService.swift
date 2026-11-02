@@ -12,6 +12,7 @@ final class PushService {
 
     private(set) var pendingRoute: PushRoute?
     private(set) var isSystemDenied = false
+    var activeChatID: String?
 
     var isEnabled: Bool { wantsNotifications && Self.isGranted(status) }
 
@@ -95,6 +96,22 @@ final class PushService {
 
     func consumeRoute() {
         pendingRoute = nil
+    }
+
+    func shouldPresent(_ userInfo: [AnyHashable: Any]) -> Bool {
+        guard let chatID = PushPayload.chatID(of: userInfo) else { return true }
+        return chatID != activeChatID
+    }
+
+    func clearDelivered(chatID: String) {
+        let center = UNUserNotificationCenter.current()
+        Task {
+            let stale = await center.deliveredNotifications()
+                .filter { $0.request.content.threadIdentifier.lowercased() == chatID }
+                .map(\.request.identifier)
+            guard !stale.isEmpty else { return }
+            center.removeDeliveredNotifications(withIdentifiers: stale)
+        }
     }
 
     func settle() async {

@@ -9,6 +9,7 @@ import Foundation
 final class ChatListViewModel {
 
     private(set) var state = ChatListState()
+    private(set) var visibleChatID: Chat.ID?
     var path: [Chat.ID] = []
 
     private let repository: ChatRepositoryProtocol
@@ -33,13 +34,23 @@ final class ChatListViewModel {
 
         guard let user else {
             clear()
+            path = []
             return
         }
         guard previous != user.id else { return }
 
         clear()
+        if previous != nil { path = [] }
         Task { await reload() }
         listen()
+    }
+
+    func open(_ chatID: Chat.ID) {
+        guard path != [chatID] else { return }
+        path = [chatID]
+        if !state.chats.contains(where: { $0.id == chatID }) {
+            Task { await refresh() }
+        }
     }
 
     func refresh() async {
@@ -70,9 +81,19 @@ final class ChatListViewModel {
             repository: repository
         ) { [weak self] event in
             self?.apply(event)
+        } onVisibility: { [weak self] isVisible in
+            self?.setVisible(id, isVisible)
         }
         conversation = created
         return created
+    }
+
+    private func setVisible(_ chatID: Chat.ID, _ isVisible: Bool) {
+        if isVisible {
+            visibleChatID = chatID
+        } else if visibleChatID == chatID {
+            visibleChatID = nil
+        }
     }
 
     // MARK: - Loading
@@ -173,7 +194,7 @@ final class ChatListViewModel {
     }
 
     private func isOpen(_ chatID: Chat.ID) -> Bool {
-        conversation?.chatID == chatID && conversation?.isVisible == true
+        visibleChatID == chatID
     }
 
     private func clear() {
@@ -181,7 +202,7 @@ final class ChatListViewModel {
         eventsTask?.cancel()
         eventsTask = nil
         conversation = nil
-        path = []
+        visibleChatID = nil
         state.chats = []
         state.error = nil
         state.isDisabled = false

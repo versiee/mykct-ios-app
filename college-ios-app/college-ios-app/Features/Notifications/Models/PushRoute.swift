@@ -8,14 +8,10 @@ import Foundation
 nonisolated enum PushKind: String, Sendable {
     case published = "schedule_published"
     case changed = "schedule_changed"
+    case chatMessage = "chat_message"
 }
 
-nonisolated struct PushRoute: Sendable, Equatable {
-    let kind: PushKind
-    let weekStart: Date
-
-    init(kind: PushKind, weekStart: Date) {
-        self.kind = kind
-        self.weekStart = weekStart
-    }
+nonisolated enum PushRoute: Sendable, Equatable {
+    case week(Date)
+    case chat(String)
 }

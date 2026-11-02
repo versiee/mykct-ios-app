@@ -24,6 +24,7 @@ final class ChatViewModel {
     private let userID: String
     private let repository: ChatRepositoryProtocol
     private let onEvent: (ChatEvent) -> Void
+    private let onVisibility: (Bool) -> Void
 
     private var loadTask: Task<Void, Never>?
     private var olderTask: Task<Void, Never>?
@@ -35,13 +36,15 @@ final class ChatViewModel {
         userID: String,
         isAdmin: Bool,
         repository: ChatRepositoryProtocol = AppDependencies.chatRepository,
-        onEvent: @escaping (ChatEvent) -> Void = { _ in }
+        onEvent: @escaping (ChatEvent) -> Void = { _ in },
+        onVisibility: @escaping (Bool) -> Void = { _ in }
     ) {
         chatID = chat.id
         self.isAdmin = isAdmin
         self.userID = userID
         self.repository = repository
         self.onEvent = onEvent
+        self.onVisibility = onVisibility
         state = ChatState(chat: chat)
     }
 
@@ -57,12 +60,14 @@ final class ChatViewModel {
 
     func appear() {
         isVisible = true
+        onVisibility(true)
         onEvent(.read(chatID: chatID, seq: state.chat.lastSeq))
         load()
     }
 
     func disappear() {
         isVisible = false
+        onVisibility(false)
     }
 
     func update(chat: Chat) {

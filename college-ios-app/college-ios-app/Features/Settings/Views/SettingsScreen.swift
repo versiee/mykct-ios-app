@@ -50,7 +50,7 @@ struct SettingsScreen: View {
                 if sessionViewModel.isAuthenticated {
                     SettingsSectionTitle("Уведомления")
                     SettingsCard {
-                        SettingsRow(icon: "bell.badge", title: "Изменения в расписании") {
+                        SettingsRow(icon: "bell.badge", title: "Расписание и сообщения") {
                             Toggle("", isOn: notifications)
                                 .labelsHidden()
                                 .tint(colors.primary)

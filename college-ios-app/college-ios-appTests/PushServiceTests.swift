@@ -325,4 +325,18 @@ struct PushServiceTests {
 
         #expect(store.load() == nil)
     }
+
+    @Test("Баннер открытого чата не показывается, остальные - да")
+    func hidesBannerOfOpenChat() {
+        let service = makeService(api: SpyPushAPI(), store: makeStore())
+        let chat: [AnyHashable: Any] = ["type": "chat_message", "chat_id": "c1", "seq": "5"]
+        let other: [AnyHashable: Any] = ["type": "chat_message", "chat_id": "c2", "seq": "1"]
+        let schedule: [AnyHashable: Any] = ["type": "schedule_changed", "week_start": "2026-09-21"]
+
+        service.activeChatID = "c1"
+
+        #expect(service.shouldPresent(chat) == false)
+        #expect(service.shouldPresent(other))
+        #expect(service.shouldPresent(schedule))
+    }
 }

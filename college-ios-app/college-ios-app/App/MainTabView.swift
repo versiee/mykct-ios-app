@@ -101,6 +101,7 @@ struct MainTabView: View {
                 isBootstrapping: updated.isBootstrapping,
                 hasStoredSession: updated.hasStoredSession
             )
+            route(pushService.pendingRoute)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
@@ -109,15 +110,12 @@ struct MainTabView: View {
             default: break
             }
         }
-        .onChange(of: pushService.pendingRoute, initial: true) { _, route in
-            guard let route else { return }
-            isStreakPresented = false
-            isAccountPresented = false
-            isLoginPresented = false
-            selectedTab = .schedule
-            scheduleViewModel.closeLesson()
-            scheduleViewModel.show(week: route.weekStart)
-            pushService.consumeRoute()
+        .onChange(of: pushService.pendingRoute, initial: true) { _, pending in
+            route(pending)
+        }
+        .onChange(of: chatListViewModel.visibleChatID, initial: true) { _, chatID in
+            pushService.activeChatID = chatID
+            if let chatID { pushService.clearDelivered(chatID: chatID) }
         }
         .sheet(isPresented: $isStreakPresented) {
             StreakSheet(viewModel: homeViewModel)
@@ -132,6 +130,31 @@ struct MainTabView: View {
             LoginScreen(onClose: { isLoginPresented = false })
         }
         .environment(\.colors, AppColors.of(colorScheme, theme: theme))
+    }
+
+    private func route(_ pending: PushRoute?) {
+        guard let pending else { return }
+
+        switch pending {
+        case .week(let week):
+            dismissOverlays()
+            selectedTab = .schedule
+            scheduleViewModel.closeLesson()
+            scheduleViewModel.show(week: week)
+        case .chat(let chatID):
+            guard !session.isPending else { return }
+            guard session.user != nil else { break }
+            dismissOverlays()
+            selectedTab = .chat
+            chatListViewModel.open(chatID)
+        }
+        pushService.consumeRoute()
+    }
+
+    private func dismissOverlays() {
+        isStreakPresented = false
+        isAccountPresented = false
+        isLoginPresented = false
     }
 
     @ViewBuilder

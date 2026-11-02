@@ -9,11 +9,24 @@ nonisolated enum PushPayload {
 
     static func route(from userInfo: [AnyHashable: Any]) -> PushRoute? {
         guard let rawKind = userInfo["type"] as? String,
-              let kind = PushKind(rawValue: rawKind),
-              let rawWeek = userInfo["week_start"] as? String,
-              let week = ScheduleParsing.date(from: rawWeek)
+              let kind = PushKind(rawValue: rawKind)
         else { return nil }
 
-        return PushRoute(kind: kind, weekStart: ScheduleCalendar.monday(of: week))
+        switch kind {
+        case .published, .changed:
+            guard let rawWeek = userInfo["week_start"] as? String,
+                  let week = ScheduleParsing.date(from: rawWeek)
+            else { return nil }
+            return .week(ScheduleCalendar.monday(of: week))
+
+        case .chatMessage:
+            guard let chatID = userInfo["chat_id"] as? String, !chatID.isEmpty else { return nil }
+            return .chat(chatID.lowercased())
+        }
+    }
+
+    static func chatID(of userInfo: [AnyHashable: Any]) -> String? {
+        guard case .chat(let chatID) = route(from: userInfo) else { return nil }
+        return chatID
     }
 }
