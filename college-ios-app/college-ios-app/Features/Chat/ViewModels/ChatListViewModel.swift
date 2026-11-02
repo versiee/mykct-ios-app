@@ -51,7 +51,6 @@ final class ChatListViewModel {
         guard !isActive else { return }
         isActive = true
         Task { await refresh() }
-        if let conversation, conversation.isVisible { conversation.load() }
         listen()
     }
 
@@ -109,13 +108,27 @@ final class ChatListViewModel {
         guard eventsTask == nil, isActive, state.isAuthenticated else { return }
 
         eventsTask = Task { [weak self, repository] in
-            do {
-                for try await event in repository.events() {
-                    self?.receive(event)
+            var failures = 0
+            while !Task.isCancelled {
+                var isLive = false
+                var retryAfter: TimeInterval?
+                do {
+                    for try await event in repository.events() {
+                        if case .ready = event {
+                            isLive = true
+                            failures = 0
+                        }
+                        self?.receive(event)
+                    }
+                } catch {
+                    guard !Task.isCancelled, !ErrorText.isFeatureDisabled(error) else { break }
+                    if case APIError.rateLimited(_, let seconds) = error { retryAfter = seconds }
                 }
-            } catch {}
-            guard !Task.isCancelled else { return }
-            self?.eventsTask = nil
+                guard !Task.isCancelled else { break }
+                if !isLive { failures += 1 }
+                try? await Task.sleep(for: ChatBackoff.delay(failures: failures, retryAfter: retryAfter))
+            }
+            if !Task.isCancelled { self?.eventsTask = nil }
         }
     }
 

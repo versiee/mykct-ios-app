@@ -76,7 +76,13 @@ enum AppDependencies {
     }()
 
     static let chatRepository: ChatRepositoryProtocol = {
-        let live = ChatRepository(api: ChatAPI(client: authenticatedClient))
+        let live = ChatRepository(
+            api: ChatAPI(client: authenticatedClient),
+            stream: ChatEventStream(
+                url: AppEnvironment.scheduleBaseURL.appending(path: "api/mykct/v1/chats/stream"),
+                authService: authService
+            )
+        )
 #if DEBUG
         let session = authSession
         return AppEnvironment.usesMockData ? MockChatRepository { await session.currentUser } : live

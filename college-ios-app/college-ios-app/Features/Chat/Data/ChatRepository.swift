@@ -16,9 +16,11 @@ nonisolated protocol ChatRepositoryProtocol: Sendable {
 nonisolated final class ChatRepository: ChatRepositoryProtocol {
 
     private let api: ChatAPIProtocol
+    private let stream: ChatEventStream
 
-    init(api: ChatAPIProtocol) {
+    init(api: ChatAPIProtocol, stream: ChatEventStream) {
         self.api = api
+        self.stream = stream
     }
 
     func chats() async throws -> [Chat] {
@@ -41,6 +43,6 @@ nonisolated final class ChatRepository: ChatRepositoryProtocol {
     }
 
     func events() -> AsyncThrowingStream<ChatEvent, Error> {
-        AsyncThrowingStream { $0.finish() }
+        stream.events()
     }
 }

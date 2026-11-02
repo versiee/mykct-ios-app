@@ -163,8 +163,8 @@ final class ChatViewModel {
             insert(message)
         case .messageDeleted(let id, let seq) where id == chatID:
             insert(.tombstone(chatID: id, seq: seq))
-        case .ready(let cursors):
-            if let last = cursors[chatID], last > (state.messages.last?.seq ?? 0) { fillGap() }
+        case .ready:
+            if isVisible { load() }
         default:
             break
         }
