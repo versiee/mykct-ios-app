@@ -1,0 +1,232 @@
+//
+//  ChatViewModelTests.swift
+//  college-ios-appTests
+//
+
+import Foundation
+import Testing
+@testable import college_ios_app
+
+private let me = ChatSender(id: "me", name: "Я")
+
+private func message(_ seq: Int, from sender: ChatSender = ChatSender(id: "i24s0102", name: "Анна")) -> ChatMessage {
+    ChatMessage(chatID: "c1", seq: seq, clientID: "seed-\(seq)", sender: sender, content: "текст \(seq)", createdAt: .now)
+}
+
+private actor FakeChatRepository: ChatRepositoryProtocol {
+    private(set) var cursors: [ChatPageCursor] = []
+    private(set) var sentClientIDs: [String] = []
+    private(set) var deleted: [Int] = []
+    private var latest: ChatPage
+    private var older: ChatPage
+    private var newer: ChatPage
+    private var sendFailures: [Error]
+    private let deleteFailure: Error?
+    private var seq = 100
+
+    init(
+        latest: ChatPage = ChatPage(messages: [], hasMore: false),
+        older: ChatPage = ChatPage(messages: [], hasMore: false),
+        newer: ChatPage = ChatPage(messages: [], hasMore: false),
+        sendFailures: [Error] = [],
+        deleteFailure: Error? = nil
+    ) {
+        self.latest = latest
+        self.older = older
+        self.newer = newer
+        self.sendFailures = sendFailures
+        self.deleteFailure = deleteFailure
+    }
+
+    func chats() async throws -> [Chat] { [] }
+
+    func messages(chatID: String, cursor: ChatPageCursor) async throws -> ChatPage {
+        cursors.append(cursor)
+        switch cursor {
+        case .latest: return latest
+        case .before: return older
+        case .after: return newer
+        }
+    }
+
+    func send(chatID: String, clientID: String, content: String) async throws -> ChatMessage {
+        sentClientIDs.append(clientID)
+        if !sendFailures.isEmpty { throw sendFailures.removeFirst() }
+        seq += 1
+        return ChatMessage(chatID: chatID, seq: seq, clientID: clientID, sender: me, content: content, createdAt: .now)
+    }
+
+    func delete(chatID: String, seq: Int) async throws {
+        deleted.append(seq)
+        if let deleteFailure { throw deleteFailure }
+    }
+
+    nonisolated func events() -> AsyncThrowingStream<ChatEvent, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
+}
+
+private let chat = Chat(id: "c1", kind: .group, title: "ИТ24-11", lastSeq: 3, canWrite: true, unreadCount: 0)
+
+@MainActor
+private func model(_ repository: FakeChatRepository, isAdmin: Bool = false) async -> ChatViewModel {
+    let viewModel = ChatViewModel(chat: chat, userID: me.id, isAdmin: isAdmin, repository: repository)
+    viewModel.appear()
+    await eventually { viewModel.state.isLoaded }
+    return viewModel
+}
+
+@MainActor
+private func eventually(_ condition: () -> Bool) async {
+    for _ in 0..<400 where !condition() {
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+@Suite("Экран чата")
+@MainActor
+struct ChatViewModelTests {
+
+    @Test("Отправка: сначала часики, после ответа сообщение на месте pending")
+    func send() async {
+        let viewModel = await model(FakeChatRepository())
+
+        viewModel.draft = "  Привет  "
+        viewModel.send()
+
+        #expect(viewModel.draft.isEmpty)
+        #expect(viewModel.state.pending.map(\.content) == ["Привет"])
+        #expect(viewModel.items.last.flatMap { if case .bubble(let bubble) = $0 { bubble.status } else { nil } } == BubbleStatus.sending)
+
+        await eventually { viewModel.state.pending.isEmpty }
+        #expect(viewModel.state.pending.isEmpty)
+        #expect(viewModel.state.messages.map(\.content) == ["Привет"])
+    }
+
+    @Test("Нет сети: failed, повтор с тем же client_id")
+    func retrySameClientID() async throws {
+        let repository = FakeChatRepository(sendFailures: [APIError.url(URLError(.notConnectedToInternet))])
+        let viewModel = await model(repository)
+
+        viewModel.draft = "Привет"
+        viewModel.send()
+        await eventually { viewModel.state.pending.first?.failure != nil }
+        #expect(viewModel.state.pending.first?.failure == "Нет связи")
+
+        let clientID = try #require(viewModel.state.pending.first?.clientID)
+        viewModel.retry(clientID)
+        await eventually { viewModel.state.pending.isEmpty }
+
+        #expect(await repository.sentClientIDs == [clientID, clientID])
+        #expect(viewModel.state.messages.first?.clientID == clientID)
+    }
+
+    @Test("429: повтор не раньше Retry-After")
+    func retryAfter() async throws {
+        let repository = FakeChatRepository(
+            sendFailures: [APIError.rateLimited(message: "Слишком часто", retryAfter: 0.3)]
+        )
+        let viewModel = await model(repository)
+
+        viewModel.draft = "Привет"
+        viewModel.send()
+        await eventually { viewModel.state.pending.first?.failure != nil }
+        #expect(viewModel.state.pending.first?.failure == "Слишком часто")
+
+        let clientID = try #require(viewModel.state.pending.first?.clientID)
+        viewModel.retry(clientID)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await repository.sentClientIDs.count == 1)
+
+        await eventually { viewModel.state.pending.isEmpty }
+        #expect(await repository.sentClientIDs.count == 2)
+    }
+
+    @Test("CHAT_READ_ONLY прячет поле ввода")
+    func readOnly() async {
+        let repository = FakeChatRepository(
+            sendFailures: [APIError.forbidden(code: "CHAT_READ_ONLY", message: "Только администраторы")]
+        )
+        let viewModel = await model(repository)
+
+        viewModel.draft = "Привет"
+        viewModel.send()
+        await eventually { viewModel.state.pending.first?.failure != nil }
+
+        #expect(viewModel.state.chat.canWrite == false)
+        #expect(viewModel.state.pending.first?.failure == "Только администраторы")
+    }
+
+    @Test("Своё событие с тем же client_id заменяет pending")
+    func ownEventReplacesPending() async throws {
+        let repository = FakeChatRepository(sendFailures: [APIError.server(code: 502)])
+        let viewModel = await model(repository)
+
+        viewModel.draft = "Привет"
+        viewModel.send()
+        await eventually { viewModel.state.pending.first?.failure != nil }
+        let clientID = try #require(viewModel.state.pending.first?.clientID)
+
+        viewModel.receive(.message(ChatMessage(chatID: "c1", seq: 1, clientID: clientID, sender: me, content: "Привет")))
+
+        #expect(viewModel.state.pending.isEmpty)
+        #expect(viewModel.state.messages.map(\.clientID) == [clientID])
+    }
+
+    @Test("История вверх идёт от минимального seq, даже если это надгробие")
+    func olderFromTombstone() async {
+        let repository = FakeChatRepository(
+            latest: ChatPage(messages: [.tombstone(chatID: "c1", seq: 51), message(52)], hasMore: true),
+            older: ChatPage(messages: [message(50)], hasMore: false)
+        )
+        let viewModel = await model(repository)
+
+        viewModel.loadOlder()
+        await eventually { !viewModel.state.hasOlder }
+
+        #expect(await repository.cursors == [.latest, .before(51)])
+        #expect(viewModel.state.messages.map(\.seq) == [50, 51, 52])
+    }
+
+    @Test("Событие через пропуск догружает after_seq")
+    func gapFill() async {
+        let repository = FakeChatRepository(
+            latest: ChatPage(messages: [message(1), message(2), message(3)], hasMore: false),
+            newer: ChatPage(messages: [message(4), message(5), message(6)], hasMore: false)
+        )
+        let viewModel = await model(repository)
+
+        viewModel.receive(.message(message(6)))
+        await eventually { viewModel.state.messages.count == 6 }
+
+        #expect(await repository.cursors == [.latest, .after(3)])
+        #expect(viewModel.state.messages.map(\.seq) == [1, 2, 3, 4, 5, 6])
+    }
+
+    @Test("Удаление админом сразу прячет сообщение, ошибка возвращает его")
+    func deleteRollsBack() async {
+        let repository = FakeChatRepository(
+            latest: ChatPage(messages: [message(1), message(2)], hasMore: false),
+            deleteFailure: APIError.forbidden(code: "FORBIDDEN", message: "Только админ")
+        )
+        let viewModel = await model(repository, isAdmin: true)
+
+        viewModel.delete(2)
+        #expect(viewModel.state.messages.last?.isDeleted == true)
+
+        await eventually { viewModel.state.notice != nil }
+        #expect(viewModel.state.messages.last?.isDeleted == false)
+        #expect(viewModel.state.notice == "Только админ")
+    }
+
+    @Test("Не админ ничего не удаляет")
+    func studentCannotDelete() async {
+        let repository = FakeChatRepository(latest: ChatPage(messages: [message(1)], hasMore: false))
+        let viewModel = await model(repository)
+
+        viewModel.delete(1)
+
+        #expect(viewModel.state.messages.first?.isDeleted == false)
+        #expect(await repository.deleted.isEmpty)
+    }
+}

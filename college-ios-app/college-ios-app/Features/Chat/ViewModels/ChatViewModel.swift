@@ -1,0 +1,252 @@
+//
+//  ChatViewModel.swift
+//  college-ios-app
+//
+
+import Foundation
+
+private let maxLength = 4096
+
+@Observable
+final class ChatViewModel {
+
+    let chatID: Chat.ID
+    let isAdmin: Bool
+    private(set) var state: ChatState
+    private(set) var isVisible = false
+    var draft = "" {
+        didSet {
+            if draft.count > maxLength { draft = String(draft.prefix(maxLength)) }
+        }
+    }
+
+    private let userID: String
+    private let repository: ChatRepositoryProtocol
+    private let onEvent: (ChatEvent) -> Void
+
+    private var loadTask: Task<Void, Never>?
+    private var olderTask: Task<Void, Never>?
+    private var gapTask: Task<Void, Never>?
+    private var sendTasks: [String: Task<Void, Never>] = [:]
+
+    init(
+        chat: Chat,
+        userID: String,
+        isAdmin: Bool,
+        repository: ChatRepositoryProtocol = AppDependencies.chatRepository,
+        onEvent: @escaping (ChatEvent) -> Void = { _ in }
+    ) {
+        chatID = chat.id
+        self.isAdmin = isAdmin
+        self.userID = userID
+        self.repository = repository
+        self.onEvent = onEvent
+        state = ChatState(chat: chat)
+    }
+
+    var items: [ChatItem] {
+        ChatTimeline.items(messages: state.messages, pending: state.pending, userID: userID)
+    }
+
+    // MARK: - Intents
+
+    func appear() {
+        isVisible = true
+        onEvent(.read(chatID: chatID, seq: state.chat.lastSeq))
+        if !state.isLoaded { load() }
+    }
+
+    func disappear() {
+        isVisible = false
+    }
+
+    func update(chat: Chat) {
+        state.chat = chat
+    }
+
+    func load() {
+        loadTask?.cancel()
+        state.error = nil
+        loadTask = Task {
+            do {
+                let page = try await repository.messages(chatID: chatID, cursor: .latest)
+                try Task.checkCancellation()
+                apply(latest: page)
+            } catch {
+                guard !ErrorText.isCancellation(error) else { return }
+                state.error = ErrorText.message(for: error) ?? "Не удалось загрузить сообщения"
+            }
+        }
+    }
+
+    func loadOlder() {
+        guard state.isLoaded, state.hasOlder, olderTask == nil, state.olderError == nil,
+              let first = state.messages.first?.seq
+        else { return }
+
+        state.isLoadingOlder = true
+        olderTask = Task {
+            do {
+                let page = try await repository.messages(chatID: chatID, cursor: .before(first))
+                state.messages = ChatTimeline.merging(page.messages, into: state.messages)
+                state.hasOlder = page.hasMore
+            } catch {
+                if !ErrorText.isCancellation(error) {
+                    state.olderError = ErrorText.message(for: error) ?? "Не удалось загрузить историю"
+                }
+            }
+            state.isLoadingOlder = false
+            olderTask = nil
+        }
+    }
+
+    func retryOlder() {
+        state.olderError = nil
+        loadOlder()
+    }
+
+    func send() {
+        let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard state.chat.canWrite, !content.isEmpty else { return }
+
+        draft = ""
+        let pending = PendingMessage(
+            clientID: UUID().uuidString.lowercased(),
+            content: content,
+            createdAt: .now
+        )
+        state.pending.append(pending)
+        deliver(pending.clientID, after: 0)
+    }
+
+    func retry(_ clientID: String) {
+        guard let pending = state.pending.first(where: { $0.clientID == clientID }),
+              pending.failure != nil
+        else { return }
+        deliver(clientID, after: max(pending.retryAt?.timeIntervalSinceNow ?? 0, 0))
+    }
+
+    func discard(_ clientID: String) {
+        sendTasks.removeValue(forKey: clientID)?.cancel()
+        state.pending.removeAll { $0.clientID == clientID }
+    }
+
+    func delete(_ seq: Int) {
+        guard isAdmin,
+              let index = state.messages.firstIndex(where: { $0.seq == seq && !$0.isDeleted })
+        else { return }
+
+        let original = state.messages[index]
+        state.messages[index] = .tombstone(chatID: chatID, seq: seq)
+
+        Task {
+            do {
+                try await repository.delete(chatID: chatID, seq: seq)
+                onEvent(.messageDeleted(chatID: chatID, seq: seq))
+            } catch {
+                guard !ErrorText.isCancellation(error) else { return }
+                if let index = state.messages.firstIndex(where: { $0.seq == seq }) {
+                    state.messages[index] = original
+                }
+                state.notice = ErrorText.message(for: error) ?? "Не удалось удалить сообщение"
+            }
+        }
+    }
+
+    func dismissNotice() {
+        state.notice = nil
+    }
+
+    func receive(_ event: ChatEvent) {
+        switch event {
+        case .message(let message) where message.chatID == chatID:
+            insert(message)
+        case .messageDeleted(let id, let seq) where id == chatID:
+            insert(.tombstone(chatID: id, seq: seq))
+        case .ready(let cursors):
+            if let last = cursors[chatID], last > (state.messages.last?.seq ?? 0) { fillGap() }
+        default:
+            break
+        }
+    }
+
+    // MARK: - Timeline
+
+    private func apply(latest page: ChatPage) {
+        let newest = page.messages.last?.seq ?? 0
+        state.messages = ChatTimeline.merging(state.messages.filter { $0.seq > newest }, into: page.messages)
+        state.hasOlder = page.hasMore
+        state.olderError = nil
+        state.isLoaded = true
+        dropDelivered()
+    }
+
+    private func insert(_ message: ChatMessage) {
+        let last = state.messages.last?.seq ?? 0
+        if state.hasOlder, let first = state.messages.first?.seq, message.seq < first { return }
+
+        state.messages = ChatTimeline.merging([message], into: state.messages)
+        if message.sender.id == userID {
+            state.pending.removeAll { $0.clientID == message.clientID }
+        }
+        if message.seq > last + 1 { fillGap() }
+    }
+
+    private func fillGap() {
+        guard state.isLoaded, gapTask == nil else { return }
+
+        gapTask = Task {
+            var hasMore = true
+            while hasMore, !Task.isCancelled {
+                let after = ChatTimeline.contiguousEnd(of: state.messages)
+                guard let page = try? await repository.messages(chatID: chatID, cursor: .after(after)),
+                      let newest = page.messages.last?.seq, newest > after
+                else { break }
+                state.messages = ChatTimeline.merging(page.messages, into: state.messages)
+                dropDelivered()
+                hasMore = page.hasMore
+            }
+            gapTask = nil
+        }
+    }
+
+    private func dropDelivered() {
+        let delivered = Set(state.messages.filter { $0.sender.id == userID }.map(\.clientID))
+        state.pending.removeAll { delivered.contains($0.clientID) }
+    }
+
+    // MARK: - Sending
+
+    private func deliver(_ clientID: String, after delay: TimeInterval) {
+        guard let index = state.pending.firstIndex(where: { $0.clientID == clientID }) else { return }
+        state.pending[index].failure = nil
+        let content = state.pending[index].content
+
+        sendTasks[clientID] = Task {
+            do {
+                if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+                let message = try await repository.send(chatID: chatID, clientID: clientID, content: content)
+                state.pending.removeAll { $0.clientID == clientID }
+                insert(message)
+                onEvent(.message(message))
+            } catch {
+                if !ErrorText.isCancellation(error) { fail(clientID, with: error) }
+            }
+            sendTasks[clientID] = nil
+        }
+    }
+
+    private func fail(_ clientID: String, with error: Error) {
+        guard let index = state.pending.firstIndex(where: { $0.clientID == clientID }) else { return }
+
+        if (error as? APIError)?.code == "CHAT_READ_ONLY" {
+            state.chat.canWrite = false
+        }
+        if case APIError.rateLimited(_, let retryAfter?) = error {
+            state.pending[index].retryAt = Date.now.addingTimeInterval(retryAfter)
+        }
+        state.pending[index].failure = ErrorText.isConnectivity(error)
+            ? "Нет связи"
+            : ErrorText.message(for: error) ?? "Не удалось отправить"
+    }
+}
