@@ -68,6 +68,8 @@ struct PushPayloadTests {
         ]
 
         #expect(PushPayload.route(from: payload) == .chat("c2af3778-dbaf-47e2-a1ec-7014983635cf"))
+        #expect(PushPayload.route(from: payload.merging(["aps": ["alert": ["title": "ИТ24-11", "body": "Анна: Привет"]]]) { $1 })
+            == .chat("c2af3778-dbaf-47e2-a1ec-7014983635cf", title: "ИТ24-11"))
         #expect(PushPayload.chatID(of: payload) == "c2af3778-dbaf-47e2-a1ec-7014983635cf")
         #expect(PushPayload.route(from: ["type": "chat_message"]) == nil)
     }

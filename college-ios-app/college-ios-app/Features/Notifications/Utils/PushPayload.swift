@@ -21,12 +21,13 @@ nonisolated enum PushPayload {
 
         case .chatMessage:
             guard let chatID = userInfo["chat_id"] as? String, !chatID.isEmpty else { return nil }
-            return .chat(chatID.lowercased())
+            let alert = (userInfo["aps"] as? [String: Any])?["alert"] as? [String: Any]
+            return .chat(chatID.lowercased(), title: alert?["title"] as? String)
         }
     }
 
     static func chatID(of userInfo: [AnyHashable: Any]) -> String? {
-        guard case .chat(let chatID) = route(from: userInfo) else { return nil }
+        guard case .chat(let chatID, _) = route(from: userInfo) else { return nil }
         return chatID
     }
 }

@@ -170,6 +170,18 @@ struct ChatListViewModelTests {
         #expect(viewModel.conversation(for: "group") === group)
     }
 
+    @Test("Чат из push до загрузки списка: заголовок из push, писать можно")
+    func pushedChatBeforeList() async {
+        let (viewModel, _) = await loaded(as: user("me"))
+
+        viewModel.open("new-chat", title: "ИТ25-11")
+        let conversation = viewModel.conversation(for: "new-chat")
+
+        #expect(viewModel.path == ["new-chat"])
+        #expect(conversation.state.chat.title == "ИТ25-11")
+        #expect(conversation.state.chat.canWrite)
+    }
+
     @Test("Открытый чат не копит непрочитанные, повтор по seq игнорируется")
     func openChatStaysRead() async {
         let (viewModel, repository) = await loaded(as: user("me"))

@@ -16,6 +16,7 @@ final class ChatListViewModel {
     private let mediaCache: ChatMediaCacheProtocol
 
     @ObservationIgnored private var conversations: [Chat.ID: ChatViewModel] = [:]
+    @ObservationIgnored private var titles: [Chat.ID: String] = [:]
     private var loadTask: Task<Void, Never>?
     private var eventsTask: Task<Void, Never>?
     private var isActive = true
@@ -50,7 +51,8 @@ final class ChatListViewModel {
         listen()
     }
 
-    func open(_ chatID: Chat.ID) {
+    func open(_ chatID: Chat.ID, title: String? = nil) {
+        if let title { titles[chatID] = title }
         guard path != [chatID] else { return }
         path = [chatID]
         if !state.chats.contains(where: { $0.id == chatID }) {
@@ -81,7 +83,7 @@ final class ChatListViewModel {
 
         conversations = conversations.filter { !$0.value.isIdle }
         let created = ChatViewModel(
-            chat: state.chats.first { $0.id == id } ?? .placeholder(id: id),
+            chat: state.chats.first { $0.id == id } ?? .placeholder(id: id, title: titles[id]),
             userID: state.user?.id ?? "",
             isAdmin: state.user?.isAdmin == true,
             repository: repository,

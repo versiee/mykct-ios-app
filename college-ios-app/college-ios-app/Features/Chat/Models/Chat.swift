@@ -22,7 +22,7 @@ nonisolated struct Chat: Identifiable, Equatable, Sendable {
     var unreadCount: Int
     var lastMessage: ChatMessage?
 
-    static func placeholder(id: String) -> Chat {
-        Chat(id: id, kind: .other, title: "Чат", lastSeq: 0, canWrite: false, unreadCount: 0)
+    static func placeholder(id: String, title: String? = nil) -> Chat {
+        Chat(id: id, kind: .other, title: title ?? "Чат", lastSeq: 0, canWrite: true, unreadCount: 0)
     }
 }

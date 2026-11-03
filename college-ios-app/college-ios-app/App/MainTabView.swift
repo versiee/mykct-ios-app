@@ -141,12 +141,12 @@ struct MainTabView: View {
             selectedTab = .schedule
             scheduleViewModel.closeLesson()
             scheduleViewModel.show(week: week)
-        case .chat(let chatID):
+        case .chat(let chatID, let title):
             guard !session.isPending else { return }
             guard session.user != nil else { break }
             dismissOverlays()
             selectedTab = .chat
-            chatListViewModel.open(chatID)
+            chatListViewModel.open(chatID, title: title)
         }
         pushService.consumeRoute()
     }

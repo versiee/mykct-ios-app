@@ -13,5 +13,5 @@ nonisolated enum PushKind: String, Sendable {
 
 nonisolated enum PushRoute: Sendable, Equatable {
     case week(Date)
-    case chat(String)
+    case chat(String, title: String? = nil)
 }
