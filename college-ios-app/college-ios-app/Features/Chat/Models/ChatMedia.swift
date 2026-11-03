@@ -27,6 +27,7 @@ nonisolated struct UploadForm: Equatable, Sendable {
     let attachmentID: String
     let url: URL
     let fields: [String: String]
+    var expiresAt: Date?
 }
 
 nonisolated struct BubbleMedia: Identifiable, Equatable, Sendable {

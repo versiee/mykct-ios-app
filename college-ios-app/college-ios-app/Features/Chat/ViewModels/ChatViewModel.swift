@@ -8,6 +8,7 @@ import Foundation
 private let maxLength = 4096
 private let maxAttachments = 10
 private let readDebounce: Duration = .milliseconds(600)
+private let formMargin: TimeInterval = 30
 
 @Observable
 final class ChatViewModel {
@@ -336,9 +337,12 @@ final class ChatViewModel {
                 insert(message)
                 onEvent(.message(message))
             } catch {
-                if (error as? APIError)?.code == "ATTACHMENT_NOT_UPLOADED",
+                if let apiError = error as? APIError, apiError.code == "ATTACHMENT_NOT_UPLOADED",
                    let index = state.pending.firstIndex(where: { $0.clientID == clientID }) {
-                    state.pending[index].uploaded = [:]
+                    let rejected = Set((apiError.details["attachment_ids"] ?? "").split(separator: ",").map(String.init))
+                    state.pending[index].uploaded = rejected.isEmpty
+                        ? [:]
+                        : state.pending[index].uploaded.filter { !rejected.contains($0.value) }
                 }
                 if !ErrorText.isCancellation(error) { fail(clientID, with: error) }
             }
@@ -350,7 +354,15 @@ final class ChatViewModel {
         let pending = state.pending.first { $0.clientID == clientID }
         if let id = pending?.uploaded[attachment.id] { return id }
 
-        let form = try await repository.createAttachment(chatID: chatID, draft: attachment)
+        let form: UploadForm
+        if let saved = pending?.forms[attachment.id], (saved.expiresAt?.timeIntervalSinceNow ?? 0) > formMargin {
+            form = saved
+        } else {
+            form = try await repository.createAttachment(chatID: chatID, draft: attachment)
+            if let index = state.pending.firstIndex(where: { $0.clientID == clientID }) {
+                state.pending[index].forms[attachment.id] = form
+            }
+        }
         try await repository.upload(form, file: attachment.fileURL)
         if let index = state.pending.firstIndex(where: { $0.clientID == clientID }) {
             state.pending[index].uploaded[attachment.id] = form.attachmentID

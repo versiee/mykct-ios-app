@@ -10,6 +10,18 @@ import Foundation
 nonisolated struct APIErrorBody: Decodable, Sendable {
     let code: String
     let message: String
+    let details: [String: String]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        code = try container.decode(String.self, forKey: .code)
+        message = try container.decode(String.self, forKey: .message)
+        details = (try? container.decodeIfPresent([String: String].self, forKey: .details)) ?? [:]
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case code, message, details
+    }
 }
 
 public enum APIError: LocalizedError, Sendable {
@@ -26,7 +38,7 @@ public enum APIError: LocalizedError, Sendable {
     case rateLimited(message: String?, retryAfter: TimeInterval?)
     case server(code: Int)
     case statusCode(Int, Data?)
-    case api(code: String, message: String, status: Int)
+    case api(code: String, message: String, status: Int, details: [String: String] = [:])
     
     // Transport errors
     case transport(Error)
@@ -61,7 +73,7 @@ public enum APIError: LocalizedError, Sendable {
         }
 
         if let body {
-            return .api(code: body.code, message: body.message, status: statusCode)
+            return .api(code: body.code, message: body.message, status: statusCode, details: body.details)
         }
 
         switch statusCode {
@@ -74,9 +86,14 @@ public enum APIError: LocalizedError, Sendable {
     public var code: String? {
         switch self {
         case .forbidden(let code, _): code
-        case .api(let code, _, _): code
+        case .api(let code, _, _, _): code
         default: nil
         }
+    }
+
+    public var details: [String: String] {
+        if case .api(_, _, _, let details) = self { return details }
+        return [:]
     }
 
     public var errorDescription: String? {
@@ -91,7 +108,7 @@ public enum APIError: LocalizedError, Sendable {
         case .rateLimited(let message, _): return message ?? "Слишком много запросов, попробуйте позже"
         case .server(let code): return "Ошибка сервера (\(code))"
         case .statusCode(let code, _): return "Сервер вернул код \(code)"
-        case .api(_, let message, _): return message
+        case .api(_, let message, _, _): return message
         case .transport(let err): return "Сетевая ошибка: \(err.localizedDescription)"
         case .url(let err): return err.localizedDescription
         case .missingRefreshToken: return "Refresh-токен отсутствует"

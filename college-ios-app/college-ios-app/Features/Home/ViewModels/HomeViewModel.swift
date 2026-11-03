@@ -203,7 +203,7 @@ final class HomeViewModel {
     private func isUnavailable(_ error: APIError) -> Bool {
         switch error {
         case .notFound, .forbidden: true
-        case let .api(_, _, status): status == 404 || status == 403
+        case let .api(_, _, status, _): status == 404 || status == 403
         default: false
         }
     }

@@ -174,15 +174,18 @@ nonisolated struct AttachmentRequestDTO: Encodable, Sendable {
 nonisolated struct UploadFormDTO: Decodable, Sendable {
     let url: String
     let fields: [String: String]
+    let expiresAt: String
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         url = try container.decodeIfPresent(String.self, forKey: .url) ?? ""
         fields = try container.decodeIfPresent([String: String].self, forKey: .fields) ?? [:]
+        expiresAt = try container.decodeIfPresent(String.self, forKey: .expiresAt) ?? ""
     }
 
     enum CodingKeys: String, CodingKey {
         case url, fields
+        case expiresAt = "expires_at"
     }
 }
 

@@ -45,9 +45,11 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
     private var older: ChatPage
     private var newer: ChatPage
     private var sendFailures: [Error]
+    private var uploadFailures: [Error]
     private let deleteFailure: Error?
     private let readFailure: Error?
     private let olderGate: Gate?
+    private let formLifetime: TimeInterval
     private var seq = 100
 
     init(
@@ -55,17 +57,21 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
         older: ChatPage = ChatPage(messages: [], hasMore: false),
         newer: ChatPage = ChatPage(messages: [], hasMore: false),
         sendFailures: [Error] = [],
+        uploadFailures: [Error] = [],
         deleteFailure: Error? = nil,
         readFailure: Error? = nil,
-        olderGate: Gate? = nil
+        olderGate: Gate? = nil,
+        formLifetime: TimeInterval = 900
     ) {
         self.latest = latest
         self.older = older
         self.newer = newer
         self.sendFailures = sendFailures
+        self.uploadFailures = uploadFailures
         self.deleteFailure = deleteFailure
         self.readFailure = readFailure
         self.olderGate = olderGate
+        self.formLifetime = formLifetime
     }
 
     func setLatest(_ page: ChatPage) {
@@ -97,11 +103,17 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
 
     func createAttachment(chatID: String, draft: AttachmentDraft) async throws -> UploadForm {
         created += 1
-        return UploadForm(attachmentID: "att-\(created)", url: draft.fileURL, fields: [:])
+        return UploadForm(
+            attachmentID: "att-\(created)",
+            url: draft.fileURL,
+            fields: [:],
+            expiresAt: .now.addingTimeInterval(formLifetime)
+        )
     }
 
     func upload(_ form: UploadForm, file: URL) async throws {
         uploadedIDs.append(form.attachmentID)
+        if !uploadFailures.isEmpty { throw uploadFailures.removeFirst() }
     }
 
     func markRead(chatID: String, seq: Int) async throws {
@@ -131,6 +143,12 @@ private func model(_ repository: FakeChatRepository, isAdmin: Bool = false) asyn
     viewModel.appear()
     await eventually { viewModel.state.isLoaded }
     return viewModel
+}
+
+private func scratchFile(_ ext: String) throws -> URL {
+    let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).\(ext)")
+    try Data(ext.utf8).write(to: file)
+    return file
 }
 
 @MainActor
@@ -329,27 +347,50 @@ struct ChatViewModelTests {
         #expect(viewModel.state.drafts.isEmpty)
     }
 
-    @Test("ATTACHMENT_NOT_UPLOADED: повтор загружает вложение заново")
+    @Test("ATTACHMENT_NOT_UPLOADED: заново грузятся только названные вложения, в ту же форму")
     func reuploadsAfterConflict() async throws {
         let repository = FakeChatRepository(sendFailures: [
-            APIError.api(code: "ATTACHMENT_NOT_UPLOADED", message: "Загрузите файл заново", status: 409),
+            APIError.api(
+                code: "ATTACHMENT_NOT_UPLOADED",
+                message: "Загрузите файл заново",
+                status: 409,
+                details: ["attachment_ids": "att-2"]
+            ),
         ])
         let viewModel = await model(repository)
-        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
-        try Data("txt".utf8).write(to: file)
-
-        viewModel.attach(.file(file))
-        await eventually { viewModel.state.drafts.count == 1 }
+        for _ in 0..<2 {
+            viewModel.attach(.file(try scratchFile("txt")))
+        }
+        await eventually { viewModel.state.drafts.count == 2 }
         viewModel.send()
         await eventually { viewModel.state.pending.first?.failure != nil }
         #expect(viewModel.state.pending.first?.failure == "Загрузите файл заново")
 
-        let clientID = try #require(viewModel.state.pending.first?.clientID)
-        viewModel.retry(clientID)
+        viewModel.retry(try #require(viewModel.state.pending.first?.clientID))
         await eventually { viewModel.state.pending.isEmpty }
 
-        #expect(await repository.uploadedIDs == ["att-1", "att-2"])
-        #expect(await repository.sentAttachmentIDs == [["att-1"], ["att-2"]])
+        #expect(await repository.uploadedIDs == ["att-1", "att-2", "att-2"])
+        #expect(await repository.sentAttachmentIDs == [["att-1", "att-2"], ["att-1", "att-2"]])
+    }
+
+    @Test("Обрыв загрузки: повтор грузит в ту же форму, после её срока - новая заявка", arguments: [
+        (900.0, ["att-1", "att-1"]),
+        (0.0, ["att-1", "att-2"]),
+    ])
+    func reusesUploadForm(lifetime: TimeInterval, uploads: [String]) async throws {
+        let repository = FakeChatRepository(uploadFailures: [URLError(.networkConnectionLost)], formLifetime: lifetime)
+        let viewModel = await model(repository)
+
+        viewModel.attach(.file(try scratchFile("pdf")))
+        await eventually { viewModel.state.drafts.count == 1 }
+        viewModel.send()
+        await eventually { viewModel.state.pending.first?.failure != nil }
+        #expect(viewModel.state.pending.first?.failure == "Нет связи")
+
+        viewModel.retry(try #require(viewModel.state.pending.first?.clientID))
+        await eventually { viewModel.state.pending.isEmpty }
+
+        #expect(await repository.uploadedIDs == uploads)
     }
 
     @Test("Прочтение: отметка последнего seq один раз, у админа - никогда")

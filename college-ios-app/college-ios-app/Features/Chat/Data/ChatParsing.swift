@@ -73,7 +73,12 @@ nonisolated enum ChatParsing {
 
     static func uploadForm(from dto: AttachmentUploadDTO) -> UploadForm? {
         guard !dto.id.isEmpty, let form = dto.upload, let url = URL(string: form.url) else { return nil }
-        return UploadForm(attachmentID: dto.id, url: url, fields: form.fields)
+        return UploadForm(
+            attachmentID: dto.id,
+            url: url,
+            fields: form.fields,
+            expiresAt: ScheduleParsing.timestamp(from: form.expiresAt)
+        )
     }
 
     static func attachmentRequest(from draft: AttachmentDraft) -> AttachmentRequestDTO {

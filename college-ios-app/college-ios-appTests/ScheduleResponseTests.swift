@@ -84,7 +84,7 @@ struct APIErrorTests {
     func envelopeMessageIsUsed() {
         let error = APIError.from(statusCode: 503, data: envelope)
 
-        guard case .api(let code, let message, let status) = error else {
+        guard case .api(let code, let message, let status, _) = error else {
             Issue.record("ожидался кейс api, получен \(error)")
             return
         }
@@ -143,6 +143,22 @@ struct APIErrorTests {
         }
         #expect(message == "Слишком часто")
         #expect(retryAfter == 7)
+    }
+
+    @Test("details конверта разбираются, а неожиданный вид не теряет код и текст")
+    func envelopeDetails() {
+        let conflict = APIError.from(statusCode: 409, data: Data(#"""
+            {"code":"ATTACHMENT_NOT_UPLOADED","message":"Загрузите заново","details":{"attachment_ids":"a1,a2"}}
+            """#.utf8))
+        #expect(conflict.code == "ATTACHMENT_NOT_UPLOADED")
+        #expect(conflict.details == ["attachment_ids": "a1,a2"])
+
+        let odd = APIError.from(statusCode: 400, data: Data(#"""
+            {"code":"VALIDATION_ERROR","message":"Проверьте поля","details":{"size":1}}
+            """#.utf8))
+        #expect(odd.code == "VALIDATION_ERROR")
+        #expect(odd.details.isEmpty)
+        #expect(odd.errorDescription == "Проверьте поля")
     }
 
     @Test("Retry-After - целые секунды, не больше пяти минут", arguments: [

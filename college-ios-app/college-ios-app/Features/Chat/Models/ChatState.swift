@@ -10,6 +10,7 @@ nonisolated struct PendingMessage: Identifiable, Equatable, Sendable {
     let content: String
     let createdAt: Date
     var attachments: [AttachmentDraft] = []
+    var forms: [UUID: UploadForm] = [:]
     var uploaded: [UUID: String] = [:]
     var failure: String?
     var retryAt: Date?

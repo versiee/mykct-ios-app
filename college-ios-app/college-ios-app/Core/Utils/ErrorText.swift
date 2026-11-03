@@ -29,7 +29,7 @@ nonisolated enum ErrorText {
             return false
         case .statusCode(let code, _):
             return !(400..<500).contains(code)
-        case .api(_, _, let status):
+        case .api(_, _, let status, _):
             return !(400..<500).contains(status)
         default:
             return true
@@ -37,7 +37,7 @@ nonisolated enum ErrorText {
     }
 
     static func isFeatureDisabled(_ error: Error) -> Bool {
-        if case let APIError.api(code, _, _) = error { return code == "FEATURE_DISABLED" }
+        if case let APIError.api(code, _, _, _) = error { return code == "FEATURE_DISABLED" }
         return false
     }
 

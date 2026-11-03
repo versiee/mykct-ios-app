@@ -93,6 +93,7 @@ struct ChatMediaTests {
         #expect(form.attachmentID == "c2a1")
         #expect(form.url.absoluteString == "http://localhost:9000/mykct-chat")
         #expect(form.fields == ["key": "upload/c2a1", "policy": "abc="])
+        #expect(form.expiresAt == Date(timeIntervalSince1970: 1_793_623_796))
     }
 
     @Test("Фото ужимается до 1280 px, превью не больше 4 КБ")
