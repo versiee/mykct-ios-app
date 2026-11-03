@@ -91,7 +91,9 @@ nonisolated enum ChatFormat {
 
     static func size(_ bytes: Int) -> String {
         let megabytes = Double(bytes) / 1_048_576
-        if megabytes >= 1 { return String(format: "%.1f МБ", megabytes) }
+        if megabytes >= 1 {
+            return megabytes.formatted(.number.precision(.fractionLength(1)).locale(ScheduleCalendar.locale)) + " МБ"
+        }
         return "\(max(bytes / 1024, 1)) КБ"
     }
 

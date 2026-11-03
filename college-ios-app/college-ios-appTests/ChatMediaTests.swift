@@ -315,7 +315,8 @@ struct ChatMediaTests {
         let message = ChatMessage(chatID: "c1", seq: 1, attachments: [file])
 
         #expect(ChatFormat.snippet(message) == "Файл")
-        #expect(ChatFormat.size(1_572_864) == "1.5 МБ")
+        #expect(ChatFormat.size(1_572_864) == "1,5 МБ")
+        #expect(ChatFormat.size(10_485_760) == "10,0 МБ")
         #expect(ChatFormat.duration(milliseconds: 75_000) == "1:15")
     }
 }
