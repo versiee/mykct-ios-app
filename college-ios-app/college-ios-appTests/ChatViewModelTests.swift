@@ -50,6 +50,7 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
     private let readFailure: Error?
     private let olderGate: Gate?
     private let formLifetime: TimeInterval
+    private let uploadDelay: Duration
     private var seq = 100
 
     init(
@@ -61,7 +62,8 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
         deleteFailure: Error? = nil,
         readFailure: Error? = nil,
         olderGate: Gate? = nil,
-        formLifetime: TimeInterval = 900
+        formLifetime: TimeInterval = 900,
+        uploadDelay: Duration = .zero
     ) {
         self.latest = latest
         self.older = older
@@ -72,6 +74,7 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
         self.readFailure = readFailure
         self.olderGate = olderGate
         self.formLifetime = formLifetime
+        self.uploadDelay = uploadDelay
     }
 
     func setLatest(_ page: ChatPage) {
@@ -112,6 +115,7 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
     }
 
     func upload(_ form: UploadForm, file: URL) async throws {
+        try await Task.sleep(for: uploadDelay)
         uploadedIDs.append(form.attachmentID)
         if !uploadFailures.isEmpty { throw uploadFailures.removeFirst() }
     }
@@ -176,6 +180,22 @@ struct ChatViewModelTests {
         await eventually { viewModel.state.pending.isEmpty }
         #expect(viewModel.state.pending.isEmpty)
         #expect(viewModel.state.messages.map(\.content) == ["Привет"])
+    }
+
+    @Test("Сообщения уходят по очереди: текст не обгоняет вложение, отправленное раньше")
+    func sendsInOrder() async throws {
+        let repository = FakeChatRepository(uploadDelay: .milliseconds(300))
+        let viewModel = await model(repository)
+
+        viewModel.attach(.file(try scratchFile("pdf")))
+        await eventually { viewModel.state.drafts.count == 1 }
+        viewModel.send()
+        viewModel.draft = "смотрите файл выше"
+        viewModel.send()
+        await eventually { viewModel.state.pending.isEmpty }
+
+        #expect(await repository.sentAttachmentIDs == [["att-1"], []])
+        #expect(viewModel.state.messages.map(\.content) == ["", "смотрите файл выше"])
     }
 
     @Test("Нет сети: failed, повтор с тем же client_id")

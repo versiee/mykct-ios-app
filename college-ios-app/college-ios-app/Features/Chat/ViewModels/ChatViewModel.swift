@@ -31,7 +31,7 @@ final class ChatViewModel {
     private var loadTask: Task<Void, Never>?
     private var olderTask: Task<Void, Never>?
     private var gapTask: Task<Void, Never>?
-    private var sendTasks: [String: Task<Void, Never>] = [:]
+    private var sendTask: Task<Void, Never>?
     private var readTask: Task<Void, Never>?
     private var readSeq = 0
     private var isAtBottom = true
@@ -175,19 +175,19 @@ final class ChatViewModel {
             attachments: attachments
         )
         state.pending.append(pending)
-        deliver(pending.clientID, after: 0)
+        deliver()
     }
 
     func retry(_ clientID: String) {
-        guard let pending = state.pending.first(where: { $0.clientID == clientID }),
-              pending.failure != nil
+        guard let index = state.pending.firstIndex(where: { $0.clientID == clientID }),
+              state.pending[index].failure != nil
         else { return }
-        deliver(clientID, after: max(pending.retryAt?.timeIntervalSinceNow ?? 0, 0))
+        state.pending[index].failure = nil
+        deliver()
     }
 
     func discard(_ clientID: String) {
-        sendTasks.removeValue(forKey: clientID)?.cancel()
-        state.pending.removeAll { $0.clientID == clientID }
+        state.pending.removeAll { $0.clientID == clientID && $0.failure != nil }
     }
 
     func delete(_ seq: Int) {
@@ -314,39 +314,45 @@ final class ChatViewModel {
 
     // MARK: - Sending
 
-    private func deliver(_ clientID: String, after delay: TimeInterval) {
-        guard let index = state.pending.firstIndex(where: { $0.clientID == clientID }) else { return }
-        state.pending[index].failure = nil
-        let pending = state.pending[index]
-
-        sendTasks[clientID] = Task {
-            do {
-                if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
-                var ids: [String] = []
-                for attachment in pending.attachments {
-                    ids.append(try await upload(attachment, of: clientID))
-                }
-                let message = try await repository.send(
-                    chatID: chatID,
-                    clientID: clientID,
-                    content: pending.content,
-                    attachmentIDs: ids
-                )
-                keep(pending.attachments, as: ids)
-                state.pending.removeAll { $0.clientID == clientID }
-                insert(message)
-                onEvent(.message(message))
-            } catch {
-                if let apiError = error as? APIError, apiError.code == "ATTACHMENT_NOT_UPLOADED",
-                   let index = state.pending.firstIndex(where: { $0.clientID == clientID }) {
-                    let rejected = Set((apiError.details["attachment_ids"] ?? "").split(separator: ",").map(String.init))
-                    state.pending[index].uploaded = rejected.isEmpty
-                        ? [:]
-                        : state.pending[index].uploaded.filter { !rejected.contains($0.value) }
-                }
-                if !ErrorText.isCancellation(error) { fail(clientID, with: error) }
+    private func deliver() {
+        guard sendTask == nil else { return }
+        sendTask = Task {
+            while let pending = state.pending.first(where: { $0.failure == nil }) {
+                await transmit(pending)
             }
-            sendTasks[clientID] = nil
+            sendTask = nil
+        }
+    }
+
+    private func transmit(_ pending: PendingMessage) async {
+        let clientID = pending.clientID
+        do {
+            if let wait = pending.retryAt?.timeIntervalSinceNow, wait > 0 {
+                try await Task.sleep(for: .seconds(wait))
+            }
+            var ids: [String] = []
+            for attachment in pending.attachments {
+                ids.append(try await upload(attachment, of: clientID))
+            }
+            let message = try await repository.send(
+                chatID: chatID,
+                clientID: clientID,
+                content: pending.content,
+                attachmentIDs: ids
+            )
+            keep(pending.attachments, as: ids)
+            state.pending.removeAll { $0.clientID == clientID }
+            insert(message)
+            onEvent(.message(message))
+        } catch {
+            if let apiError = error as? APIError, apiError.code == "ATTACHMENT_NOT_UPLOADED",
+               let index = state.pending.firstIndex(where: { $0.clientID == clientID }) {
+                let rejected = Set((apiError.details["attachment_ids"] ?? "").split(separator: ",").map(String.init))
+                state.pending[index].uploaded = rejected.isEmpty
+                    ? [:]
+                    : state.pending[index].uploaded.filter { !rejected.contains($0.value) }
+            }
+            fail(clientID, with: error)
         }
     }
 
