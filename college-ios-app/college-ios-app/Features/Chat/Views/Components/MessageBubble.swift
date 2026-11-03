@@ -20,6 +20,7 @@ struct MessageBubble: View {
     let onDelete: () -> Void
     let onOpen: (BubbleMedia) -> Void
     let preview: (BubbleMedia) -> MediaLoad
+    let openingID: String?
 
     private var shape: BubbleShape {
         BubbleShape(isOwn: bubble.isOwn, isFirst: bubble.isFirst, hasTail: bubble.hasTail)
@@ -104,11 +105,18 @@ struct MessageBubble: View {
                 onOpen(media)
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "doc.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(bubble.isOwn ? colors.primary : colors.onPrimary)
-                        .frame(width: 40, height: 40)
-                        .background(bubble.isOwn ? colors.onPrimary : colors.primary, in: Circle())
+                    ZStack {
+                        if media.id == openingID {
+                            Swirl(color: bubble.isOwn ? colors.primary : colors.onPrimary)
+                                .frame(width: 20, height: 20)
+                        } else {
+                            Image(systemName: "doc.fill")
+                                .font(.system(size: 18))
+                                .foregroundStyle(bubble.isOwn ? colors.primary : colors.onPrimary)
+                        }
+                    }
+                    .frame(width: 40, height: 40)
+                    .background(bubble.isOwn ? colors.onPrimary : colors.primary, in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(media.name)

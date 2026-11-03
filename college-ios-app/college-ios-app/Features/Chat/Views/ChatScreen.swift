@@ -200,7 +200,8 @@ struct ChatScreen: View {
                 onDiscard: { viewModel.discard(bubble.clientID) },
                 onDelete: { if let seq = bubble.seq { viewModel.delete(seq) } },
                 onOpen: viewModel.open,
-                preview: { viewModel.preview($0, side: 720) }
+                preview: { viewModel.preview($0, side: 720) },
+                openingID: bubble.media.contains { $0.id == viewModel.openingID } ? viewModel.openingID : nil
             )
             .padding(.top, bubble.isFirst ? 6 : 2)
         }

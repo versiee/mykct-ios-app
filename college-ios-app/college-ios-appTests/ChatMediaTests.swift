@@ -8,9 +8,31 @@ import CoreGraphics
 import CoreVideo
 import Foundation
 import ImageIO
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
 @testable import college_ios_app
+
+private final class SlowFileStub: URLProtocol, @unchecked Sendable {
+    static let requests = Mutex(0)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.requests.withLock { $0 += 1 }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { [self] in
+            guard let url = request.url,
+                  let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+            else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("PDF".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    override func stopLoading() {}
+}
 
 private func photo(width: Int, height: Int) throws -> Data {
     let context = try #require(CGContext(
@@ -156,6 +178,27 @@ struct ChatMediaTests {
 
         let after = Set(try FileManager.default.contentsOfDirectory(atPath: temporary.path()))
         #expect(after.subtracting(before).filter { $0.hasSuffix(".zip") }.isEmpty)
+    }
+
+    @Test("Два открытия одного файла - одна загрузка")
+    func singleDownload() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SlowFileStub.self]
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = ChatMediaCache(session: URLSession(configuration: configuration), directory: folder)
+        let media = BubbleMedia(attachment: ChatAttachment(
+            id: "doc-1", kind: .file, mime: "application/pdf", name: "Методичка.pdf", size: 3, width: nil,
+            height: nil, durationMs: nil, thumb: nil, url: URL(string: "https://media.test/doc-1"), urlExpiresAt: nil
+        ))
+
+        async let first = cache.file(for: media)
+        async let second = cache.file(for: media)
+        let files = try await [first, second]
+
+        #expect(files[0] == files[1])
+        #expect(SlowFileStub.requests.withLock { $0 } == 1)
+        #expect(try Data(contentsOf: files[0]) == Data("PDF".utf8))
     }
 
     @Test("Декодированное фото второй раз берётся из памяти")

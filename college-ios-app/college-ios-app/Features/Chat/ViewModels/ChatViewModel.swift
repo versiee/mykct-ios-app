@@ -24,6 +24,7 @@ final class ChatViewModel {
     }
     var viewer: BubbleMedia?
     var document: URL?
+    private(set) var openingID: String?
 
     private let userID: String
     private let repository: ChatRepositoryProtocol
@@ -279,7 +280,10 @@ final class ChatViewModel {
             viewer = media
             return
         }
+        guard openingID == nil else { return }
+        openingID = media.id
         Task {
+            defer { openingID = nil }
             do {
                 document = try await mediaCache.file(for: media)
             } catch {
