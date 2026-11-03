@@ -3,7 +3,9 @@
 //  college-ios-appTests
 //
 
+import AVFoundation
 import CoreGraphics
+import CoreVideo
 import Foundation
 import ImageIO
 import Testing
@@ -29,6 +31,39 @@ private func photo(width: Int, height: Int) throws -> Data {
     CGImageDestinationAddImage(destination, image, nil)
     #expect(CGImageDestinationFinalize(destination))
     return data as Data
+}
+
+private func movie(location: String) async throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mov")
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    let item = AVMutableMetadataItem()
+    item.identifier = .quickTimeMetadataLocationISO6709
+    item.value = location as NSString
+    item.dataType = kCMMetadataBaseDataType_UTF8 as String
+    writer.metadata = [item]
+
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        AVVideoCodecKey: AVVideoCodecType.h264,
+        AVVideoWidthKey: 640,
+        AVVideoHeightKey: 360,
+    ])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey as String: 640,
+        kCVPixelBufferHeightKey as String: 360,
+    ])
+    writer.add(input)
+    #expect(writer.startWriting())
+    writer.startSession(atSourceTime: .zero)
+    for frame in 0..<30 {
+        while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+        var buffer: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, try #require(adaptor.pixelBufferPool), &buffer)
+        adaptor.append(try #require(buffer), withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+    }
+    input.markAsFinished()
+    await writer.finishWriting()
+    return url
 }
 
 @Suite("Вложения")
@@ -70,6 +105,18 @@ struct ChatMediaTests {
         #expect(draft.name.hasSuffix(".jpg"))
         #expect(draft.size == (try Data(contentsOf: draft.fileURL)).count)
         #expect((draft.thumb?.count ?? .max) <= 4096)
+    }
+
+    @Test("Видео уходит без геометки съёмки")
+    func videoDropsLocation() async throws {
+        let source = try await movie(location: "+55.7558+037.6173+150.000/")
+        defer { try? FileManager.default.removeItem(at: source) }
+        #expect(try await !AVURLAsset(url: source).load(.metadata).isEmpty)
+
+        let draft = try await ChatMediaPreparer.video(source)
+        defer { try? FileManager.default.removeItem(at: draft.fileURL) }
+
+        #expect(try await AVURLAsset(url: draft.fileURL).load(.metadata).isEmpty)
     }
 
     @Test("Подпись вложения без текста")

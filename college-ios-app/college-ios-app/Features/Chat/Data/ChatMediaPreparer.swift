@@ -67,6 +67,7 @@ nonisolated enum ChatMediaPreparer {
             presetName: AVAssetExportPreset1280x720
         ) else { throw ChatMediaError.unreadable }
         session.shouldOptimizeForNetworkUse = true
+        session.metadataItemFilter = .forSharing()
         try await session.export(to: output, as: .mp4)
 
         let size = try fileSize(output)
