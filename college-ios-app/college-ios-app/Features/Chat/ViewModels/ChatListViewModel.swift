@@ -40,6 +40,11 @@ final class ChatListViewModel {
         state.isBootstrapping = isBootstrapping
         state.hasStoredSession = hasStoredSession
 
+        if let previous, previous != user?.id {
+            URLCache.shared.removeAllCachedResponses()
+            Task { [mediaCache] in await mediaCache.removeAll() }
+        }
+
         guard let user else {
             clear()
             path = []

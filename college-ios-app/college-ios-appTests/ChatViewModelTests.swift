@@ -61,6 +61,10 @@ private nonisolated final class FakeMediaCache: ChatMediaCacheProtocol {
     func store(_ file: URL, id: String, name: String) {
         try? FileManager.default.removeItem(at: file)
     }
+
+    func trim() async {}
+
+    func removeAll() async {}
 }
 
 private func linkedMedia(_ link: String) -> BubbleMedia {

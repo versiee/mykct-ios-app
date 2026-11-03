@@ -10,6 +10,7 @@ import Synchronization
 import UIKit
 
 private nonisolated let memoryLimit = 64 * 1024 * 1024
+private nonisolated let diskLimit = 300 * 1024 * 1024
 
 nonisolated protocol ChatMediaCacheProtocol: Sendable {
     func file(for media: BubbleMedia) async throws -> URL
@@ -17,12 +18,15 @@ nonisolated protocol ChatMediaCacheProtocol: Sendable {
     func poster(for media: BubbleMedia, side: Int) async throws -> UIImage
     func playback(for media: BubbleMedia) -> URL?
     func store(_ file: URL, id: String, name: String)
+    func trim() async
+    func removeAll() async
 }
 
 nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
 
     private let session: URLSession
     private let directory: URL
+    private let limit: Int
     private let downloads = Mutex<[String: Task<URL, Error>]>([:])
     nonisolated(unsafe) private let memory: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
@@ -33,10 +37,12 @@ nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
         session: URLSession = URLSession(configuration: .ephemeral),
         directory: URL = FileManager.default
             .urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appending(path: "chat-media", directoryHint: .isDirectory)
+            .appending(path: "chat-media", directoryHint: .isDirectory),
+        limit: Int = diskLimit
     ) {
         self.session = session
         self.directory = directory
+        self.limit = limit
     }
 
     @concurrent
@@ -74,6 +80,7 @@ nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
         } else {
             try FileManager.default.moveItem(at: temporary, to: target)
         }
+        protect(target)
         return target
     }
 
@@ -109,6 +116,7 @@ nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
                 withIntermediateDirectories: true
             )
             try? data.write(to: saved)
+            protect(saved)
         }
         remember(image, as: key)
         return image
@@ -131,6 +139,45 @@ nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
         if (try? FileManager.default.moveItem(at: file, to: target)) == nil {
             try? FileManager.default.removeItem(at: file)
         }
+        protect(target)
+    }
+
+    @concurrent
+    func trim() async {
+        let files = cachedFiles()
+        var total = files.reduce(0) { $0 + $1.size }
+        for file in files.sorted(by: { $0.date < $1.date }) where total > limit {
+            try? FileManager.default.removeItem(at: file.url)
+            total -= file.size
+        }
+    }
+
+    @concurrent
+    func removeAll() async {
+        memory.removeAllObjects()
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func cachedFiles() -> [(url: URL, size: Int, date: Date)] {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
+        guard let enumerator = FileManager.default.enumerator(
+            at: directory,
+            includingPropertiesForKeys: Array(keys)
+        ) else { return [] }
+        return enumerator.compactMap { item in
+            guard let url = item as? URL,
+                  let values = try? url.resourceValues(forKeys: keys),
+                  values.isRegularFile == true
+            else { return nil }
+            return (url, values.fileSize ?? 0, values.contentModificationDate ?? .distantPast)
+        }
+    }
+
+    private func protect(_ file: URL) {
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUnlessOpen],
+            ofItemAtPath: file.path()
+        )
     }
 
     private func decoded(_ url: URL, side: Int) throws -> UIImage {
@@ -147,7 +194,9 @@ nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
 
     private func cached(_ media: BubbleMedia) -> URL? {
         let target = location(id: media.id, name: media.name)
-        return FileManager.default.fileExists(atPath: target.path()) ? target : nil
+        guard FileManager.default.fileExists(atPath: target.path()) else { return nil }
+        try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: target.path())
+        return target
     }
 
     private func location(id: String, name: String) -> URL {

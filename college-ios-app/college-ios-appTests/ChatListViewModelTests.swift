@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Synchronization
 import Testing
 import UIKit
 @testable import college_ios_app
@@ -44,11 +45,15 @@ private actor FakeListRepository: ChatRepositoryProtocol {
 }
 
 private nonisolated final class FakeMediaCache: ChatMediaCacheProtocol {
+    let wipes = Mutex(0)
+
     func file(for media: BubbleMedia) async throws -> URL { throw ChatMediaError.unreadable }
     func image(for media: BubbleMedia, side: Int) async throws -> UIImage { UIImage() }
     func poster(for media: BubbleMedia, side: Int) async throws -> UIImage { UIImage() }
     func playback(for media: BubbleMedia) -> URL? { nil }
     func store(_ file: URL, id: String, name: String) {}
+    func trim() async {}
+    func removeAll() async { wipes.withLock { $0 += 1 } }
 }
 
 private func user(_ id: String, role: String = "student") -> User {
@@ -74,9 +79,12 @@ private func eventually(_ condition: () -> Bool) async {
 }
 
 @MainActor
-private func loaded(as current: User) async -> (ChatListViewModel, FakeListRepository) {
+private func loaded(
+    as current: User,
+    mediaCache: FakeMediaCache = FakeMediaCache()
+) async -> (ChatListViewModel, FakeListRepository) {
     let repository = FakeListRepository(rooms: rooms)
-    let viewModel = ChatListViewModel(repository: repository, mediaCache: FakeMediaCache())
+    let viewModel = ChatListViewModel(repository: repository, mediaCache: mediaCache)
     viewModel.sync(user: current, isBootstrapping: false)
     await eventually { viewModel.state.isLoaded }
     return (viewModel, repository)
@@ -114,6 +122,21 @@ struct ChatListViewModelTests {
         #expect(group?.unreadCount == 2)
         #expect(group?.lastSeq == 7)
         #expect(group?.lastMessage?.seq == 7)
+    }
+
+    @Test("Выход и смена пользователя стирают медиа чатов, старт - нет")
+    func signOutWipesMedia() async {
+        let cache = FakeMediaCache()
+        let (viewModel, _) = await loaded(as: user("me"), mediaCache: cache)
+        viewModel.sync(user: user("me"), isBootstrapping: false, hasStoredSession: true)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(cache.wipes.withLock { $0 } == 0)
+
+        viewModel.sync(user: user("other"), isBootstrapping: false)
+        viewModel.sync(user: nil, isBootstrapping: false)
+        await eventually { cache.wipes.withLock { $0 } == 2 }
+        #expect(cache.wipes.withLock { $0 } == 2)
+        #expect(viewModel.state.chats.isEmpty)
     }
 
     @Test("Своё сообщение и сообщения у админа не копят непрочитанные")

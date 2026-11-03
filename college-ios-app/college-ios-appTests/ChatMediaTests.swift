@@ -201,6 +201,28 @@ struct ChatMediaTests {
         #expect(try Data(contentsOf: files[0]) == Data("PDF".utf8))
     }
 
+    @Test("Кэш медиа сверх предела теряет самые давние файлы, выход стирает всё")
+    func cacheLimit() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = ChatMediaCache(directory: folder, limit: 10)
+        let files = ["old", "middle", "new"].map { folder.appending(path: $0).appending(path: "\($0).bin") }
+        for (index, file) in files.enumerated() {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 1, count: 6).write(to: file)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSince1970: TimeInterval(index * 1000))],
+                ofItemAtPath: file.path()
+            )
+        }
+
+        await cache.trim()
+        #expect(files.map { FileManager.default.fileExists(atPath: $0.path()) } == [false, false, true])
+
+        await cache.removeAll()
+        #expect(!FileManager.default.fileExists(atPath: folder.path()))
+    }
+
     @Test("Декодированное фото второй раз берётся из памяти")
     func decodedImageIsCached() async throws {
         let draft = try ChatMediaPreparer.image(try photo(width: 800, height: 600))

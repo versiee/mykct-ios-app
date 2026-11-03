@@ -18,6 +18,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, MXMetricManagerSubscriber {
     ) -> Bool {
         FirebaseApp.configure()
         URLCache.shared.removeAllCachedResponses()
+        Task { await AppDependencies.chatMediaCache.trim() }
 
         UNUserNotificationCenter.current().delegate = self
         Messaging.messaging().delegate = self

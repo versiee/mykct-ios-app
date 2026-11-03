@@ -43,6 +43,7 @@ final class PushService {
 
     func sync(userID: String?, group: String?, isBootstrapping: Bool) {
         guard !isBootstrapping else { return }
+        if let previous = self.userID, previous != userID { clearDeliveredChats() }
         self.userID = userID
         self.group = group
         isSessionKnown = true
@@ -104,11 +105,17 @@ final class PushService {
     }
 
     func clearDelivered(chatID: String) {
+        removeDelivered { $0.request.content.threadIdentifier.lowercased() == chatID }
+    }
+
+    private func clearDeliveredChats() {
+        removeDelivered { PushPayload.chatID(of: $0.request.content.userInfo) != nil }
+    }
+
+    private func removeDelivered(where isStale: @escaping (UNNotification) -> Bool) {
         let center = UNUserNotificationCenter.current()
         Task {
-            let stale = await center.deliveredNotifications()
-                .filter { $0.request.content.threadIdentifier.lowercased() == chatID }
-                .map(\.request.identifier)
+            let stale = await center.deliveredNotifications().filter(isStale).map(\.request.identifier)
             guard !stale.isEmpty else { return }
             center.removeDeliveredNotifications(withIdentifiers: stale)
         }
