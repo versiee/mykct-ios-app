@@ -26,9 +26,8 @@ struct MediaViewer: View {
                 VideoPlayer(player: player)
                     .ignoresSafeArea(edges: .bottom)
             } else if let image = load.image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
+                ZoomableImage(image: image)
+                    .ignoresSafeArea()
             } else if load.isFailed {
                 ScreenFailure(message: "Не удалось загрузить фото") { load.retry(media) }
                     .padding(.horizontal, Metrics.screenPadding)
