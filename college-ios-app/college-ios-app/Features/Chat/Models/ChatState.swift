@@ -49,6 +49,7 @@ nonisolated struct ChatBubble: Identifiable, Equatable, Sendable {
     let seq: Int?
     let clientID: String
     let author: String?
+    let speaker: String
     let content: String
     let time: Date
     let isOwn: Bool

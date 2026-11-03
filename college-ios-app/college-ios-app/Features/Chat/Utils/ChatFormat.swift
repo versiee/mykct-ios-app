@@ -63,6 +63,17 @@ nonisolated enum ChatFormat {
         }
     }
 
+    static func spoken(_ media: BubbleMedia) -> String {
+        switch media.kind {
+        case .image:
+            return "Фото"
+        case .video:
+            return media.durationMs.map { "Видео, \(duration(milliseconds: $0))" } ?? "Видео"
+        case .file:
+            return "Файл \(media.name), \(size(media.size))"
+        }
+    }
+
     static func size(_ bytes: Int) -> String {
         let megabytes = Double(bytes) / 1_048_576
         if megabytes >= 1 { return String(format: "%.1f МБ", megabytes) }

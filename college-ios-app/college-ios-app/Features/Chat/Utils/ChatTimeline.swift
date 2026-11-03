@@ -58,6 +58,7 @@ nonisolated enum ChatTimeline {
                 seq: entry.seq,
                 clientID: entry.clientID,
                 author: isOwn || !isFirst ? nil : ChatFormat.shortName(entry.senderName),
+                speaker: isOwn ? "Вы" : ChatFormat.shortName(entry.senderName),
                 content: entry.content,
                 time: entry.time,
                 isOwn: isOwn,

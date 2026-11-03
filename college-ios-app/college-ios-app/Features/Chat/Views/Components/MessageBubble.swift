@@ -12,6 +12,7 @@ private let mediaRadius: CGFloat = 14
 
 struct MessageBubble: View {
     @Environment(\.colors) private var colors
+    @Environment(\.openURL) private var openURL
 
     let bubble: ChatBubble
     let canDelete: Bool
@@ -82,6 +83,23 @@ struct MessageBubble: View {
         .background(fill, in: shape)
         .contentShape(.contextMenuPreview, shape)
         .contextMenu { menu }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenText)
+        .accessibilityValue(spokenMeta)
+        .accessibilityActions {
+            ForEach(bubble.media) { media in
+                Button("Открыть: \(ChatFormat.spoken(media))") { tap(media) }
+            }
+            ForEach(ChatFormat.links(in: bubble.content), id: \.url) { link in
+                Button("Открыть ссылку \(link.url.host() ?? link.url.absoluteString)") { openURL(link.url) }
+            }
+        }
+    }
+
+    private func tap(_ media: BubbleMedia) {
+        guard media.kind != .file else { return onOpen(media) }
+        let load = preview(media)
+        if load.isFailed { load.retry(media) } else { onOpen(media) }
     }
 
     @ViewBuilder
@@ -89,8 +107,7 @@ struct MessageBubble: View {
         switch media.kind {
         case .image, .video:
             Button {
-                let load = preview(media)
-                if load.isFailed { load.retry(media) } else { onOpen(media) }
+                tap(media)
             } label: {
                 MediaPreview(media: media, load: preview(media))
                     .frame(width: mediaWidth, height: mediaHeight(media))
@@ -236,6 +253,22 @@ struct MessageBubble: View {
                 .textStyle(AppType.labelLarge)
                 .foregroundStyle(colors.accentText)
                 .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Accessibility
+
+    private var spokenText: String {
+        let parts = [bubble.speaker] + bubble.media.map(ChatFormat.spoken) + [bubble.content]
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    private var spokenMeta: String {
+        let time = ChatFormat.time(bubble.time)
+        switch bubble.status {
+        case .sent: return time
+        case .sending: return "\(time), отправляется"
+        case .failed: return "\(time), не отправлено"
         }
     }
 

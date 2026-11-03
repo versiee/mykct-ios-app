@@ -97,6 +97,7 @@ struct ChatTimelineTests {
         let result = bubbles(items)
 
         #expect(result.map(\.author) == ["Петрова Анна", nil, nil, "Петрова Анна", nil])
+        #expect(result.map(\.speaker) == ["Петрова Анна", "Петрова Анна", "Вы", "Петрова Анна", "Вы"])
         #expect(result.map(\.isFirst) == [true, false, true, true, true])
         #expect(result.map(\.hasTail) == [false, true, true, true, true])
         #expect(result.map(\.isOwn) == [false, false, true, false, true])
