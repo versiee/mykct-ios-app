@@ -108,7 +108,9 @@ public enum APIError: LocalizedError, Sendable {
         case .rateLimited(let message, _): return message ?? "Слишком много запросов, попробуйте позже"
         case .server(let code): return "Ошибка сервера (\(code))"
         case .statusCode(let code, _): return "Сервер вернул код \(code)"
-        case .api(_, let message, _, _): return message
+        case .api(let code, let message, _, let details):
+            guard code == "VALIDATION_ERROR", !details.isEmpty else { return message }
+            return details.sorted { $0.key < $1.key }.map(\.value).joined(separator: "\n")
         case .transport(let err): return "Сетевая ошибка: \(err.localizedDescription)"
         case .url(let err): return err.localizedDescription
         case .missingRefreshToken: return "Refresh-токен отсутствует"

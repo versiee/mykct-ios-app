@@ -17,11 +17,7 @@ final class ChatViewModel {
     let isAdmin: Bool
     private(set) var state: ChatState
     private(set) var isVisible = false
-    var draft = "" {
-        didSet {
-            if draft.count > maxLength { draft = String(draft.prefix(maxLength)) }
-        }
-    }
+    var draft = ""
     var viewer: BubbleMedia?
     var document: URL?
     private(set) var openingID: String?
@@ -66,6 +62,8 @@ final class ChatViewModel {
     var items: [ChatItem] {
         ChatTimeline.items(messages: state.messages, pending: state.pending, userID: userID)
     }
+
+    var textLimit: Int { maxLength }
 
     var remainingAttachments: Int {
         state.chat.canWrite ? max(maxAttachments - state.drafts.count - state.preparing.count, 0) : 0
@@ -196,9 +194,12 @@ final class ChatViewModel {
     }
 
     func send() {
-        let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let content = draft.replacingOccurrences(of: "\u{0}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         let attachments = state.drafts
-        guard state.chat.canWrite, !content.isEmpty || !attachments.isEmpty else { return }
+        guard state.chat.canWrite,
+              !content.isEmpty || !attachments.isEmpty,
+              ChatFormat.length(content) <= maxLength
+        else { return }
 
         draft = ""
         state.drafts = []

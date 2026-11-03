@@ -161,6 +161,16 @@ struct APIErrorTests {
         #expect(odd.errorDescription == "Проверьте поля")
     }
 
+    @Test("VALIDATION_ERROR показывает причину из details")
+    func validationReason() {
+        let error = APIError.from(statusCode: 400, data: Data(#"""
+            {"code":"VALIDATION_ERROR","message":"Проверьте правильность заполнения полей",
+             "details":{"content":"Не длиннее 4096 символов"}}
+            """#.utf8))
+
+        #expect(error.errorDescription == "Не длиннее 4096 символов")
+    }
+
     @Test("Retry-After - целые секунды, не больше пяти минут", arguments: [
         ("7", 7.0), ("100000", 300.0), ("inf", nil), ("1e30", nil), ("-5", nil), ("", nil),
     ] as [(String, TimeInterval?)])

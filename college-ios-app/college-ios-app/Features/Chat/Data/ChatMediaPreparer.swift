@@ -226,8 +226,8 @@ nonisolated enum ChatMediaPreparer {
     private static func name(_ raw: String) -> String {
         let clean = String(raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) })
             .replacingOccurrences(of: "\\", with: "_")
-        guard clean.count > 255 else { return clean }
+        guard clean.unicodeScalars.count > 255 else { return clean }
         let ext = (clean as NSString).pathExtension
-        return String(clean.prefix(254 - ext.count)) + "." + ext
+        return ChatFormat.prefix(clean, scalars: 254 - ext.unicodeScalars.count) + "." + ext
     }
 }

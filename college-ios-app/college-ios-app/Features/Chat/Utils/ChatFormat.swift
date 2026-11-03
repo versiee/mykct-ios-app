@@ -45,6 +45,21 @@ nonisolated enum ChatFormat {
         return String(format: "%02d.%02d.%02d", parts.day ?? 0, parts.month ?? 0, (parts.year ?? 0) % 100)
     }
 
+    static func length(_ text: String) -> Int {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count
+    }
+
+    static func prefix(_ text: String, scalars limit: Int) -> String {
+        var result = ""
+        var count = 0
+        for character in text {
+            count += character.unicodeScalars.count
+            guard count <= limit else { break }
+            result.append(character)
+        }
+        return result
+    }
+
     static func shortName(_ name: String) -> String {
         name.split(separator: " ").prefix(2).joined(separator: " ")
     }

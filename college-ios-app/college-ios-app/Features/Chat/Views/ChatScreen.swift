@@ -244,6 +244,7 @@ struct ChatScreen: View {
         if state.chat.canWrite {
             ChatComposer(
                 text: $viewModel.draft,
+                limit: viewModel.textLimit,
                 drafts: state.drafts,
                 preparing: state.preparing,
                 canAttach: viewModel.canAttach,

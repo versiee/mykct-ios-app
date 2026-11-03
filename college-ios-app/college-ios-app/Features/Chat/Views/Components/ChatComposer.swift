@@ -7,11 +7,13 @@ import SwiftUI
 
 private let fieldRadius: CGFloat = 21
 private let buttonSide: CGFloat = 42
+private let counterThreshold = 100
 
 struct ChatComposer: View {
     @Environment(\.colors) private var colors
 
     @Binding var text: String
+    let limit: Int
     let drafts: [AttachmentDraft]
     let preparing: [UUID]
     let canAttach: Bool
@@ -21,12 +23,27 @@ struct ChatComposer: View {
     let preview: (BubbleMedia) -> MediaLoad
     let onSend: () -> Void
 
+    private var length: Int {
+        ChatFormat.length(text)
+    }
+
     private var canSend: Bool {
-        !drafts.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        (!drafts.isEmpty || length > 0) && length <= limit
     }
 
     var body: some View {
         VStack(spacing: 8) {
+            if length > limit - counterThreshold {
+                Text("\(limit - length)")
+                    .textStyle(AppType.labelMedium)
+                    .foregroundStyle(length > limit ? colors.danger : colors.onSurfaceVariant)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 4)
+                    .accessibilityLabel(length > limit
+                        ? "Лишних символов: \(length - limit)"
+                        : "Осталось символов: \(limit - length)")
+            }
+
             if !drafts.isEmpty || !preparing.isEmpty {
                 AttachmentTray(drafts: drafts, preparing: preparing, onRemove: onRemove, preview: preview)
             }

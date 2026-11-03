@@ -250,6 +250,13 @@ struct ChatMediaTests {
         #expect(ChatFormat.links(in: "Без ссылок, просто текст.").isEmpty)
     }
 
+    @Test("Длина в кодовых точках, обрезка целыми символами")
+    func scalarLength() {
+        #expect(ChatFormat.length("  👍🏽  ") == 2)
+        #expect(ChatFormat.prefix("ab👨‍👩‍👧‍👦c", scalars: 5) == "ab")
+        #expect(ChatFormat.prefix("ab👨‍👩‍👧‍👦c", scalars: 9) == "ab👨‍👩‍👧‍👦")
+    }
+
     @Test("Подпись вложения без текста")
     func snippet() {
         let file = ChatAttachment(

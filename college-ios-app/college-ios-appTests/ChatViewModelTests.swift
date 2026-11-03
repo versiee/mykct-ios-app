@@ -222,6 +222,20 @@ struct ChatViewModelTests {
         #expect(viewModel.state.messages.map(\.content) == ["Привет"])
     }
 
+    @Test("Длинный текст не режется молча и не уходит, NUL убирается")
+    func textLimit() async {
+        let viewModel = await model(FakeChatRepository())
+
+        viewModel.draft = String(repeating: "а", count: 4090) + "👨‍👩‍👧‍👦"
+        #expect(viewModel.draft.unicodeScalars.count == 4097)
+        viewModel.send()
+        #expect(viewModel.state.pending.isEmpty)
+
+        viewModel.draft = "при\u{0}вет"
+        viewModel.send()
+        #expect(viewModel.state.pending.map(\.content) == ["привет"])
+    }
+
     @Test("Сообщения уходят по очереди: текст не обгоняет вложение, отправленное раньше")
     func sendsInOrder() async throws {
         let repository = FakeChatRepository(uploadDelay: .milliseconds(300))
