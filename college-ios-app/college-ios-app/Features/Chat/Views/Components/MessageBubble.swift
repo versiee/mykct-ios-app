@@ -61,10 +61,10 @@ struct MessageBubble: View {
                 .padding(.vertical, 2)
                 .overlay(alignment: .bottomTrailing) {
                     if bubble.content.isEmpty {
-                        meta
+                        meta(colors.onMediaScrim)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .glassSurface(Capsule())
+                            .background(colors.mediaScrim, in: Capsule())
                             .padding(4)
                     }
                 }
@@ -75,7 +75,7 @@ struct MessageBubble: View {
                     .textStyle(AppType.bodyLarge)
                     .foregroundStyle(primary)
                     .tint(bubble.isOwn ? colors.onPrimary : colors.accentText)
-                    .overlay(alignment: .bottomTrailing) { meta }
+                    .overlay(alignment: .bottomTrailing) { meta(secondary) }
             }
         }
         .padding(.horizontal, 12)
@@ -201,7 +201,7 @@ struct MessageBubble: View {
             .foregroundStyle(.clear)
     }
 
-    private var meta: some View {
+    private func meta(_ color: Color) -> some View {
         HStack(spacing: 3) {
             Text(ChatFormat.time(bubble.time))
 
@@ -216,7 +216,7 @@ struct MessageBubble: View {
             }
         }
         .textStyle(AppType.labelSmall)
-        .foregroundStyle(secondary)
+        .foregroundStyle(color)
     }
 
     @ViewBuilder

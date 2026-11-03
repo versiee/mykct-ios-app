@@ -29,6 +29,8 @@ struct AppColors: Equatable, Sendable {
     let warningFill: Color
     let dangerFill: Color
     let onStatusFill: Color
+    let mediaScrim: Color
+    let onMediaScrim: Color
     let isDark: Bool
     let hasGlow: Bool
 
@@ -56,6 +58,8 @@ struct AppColors: Equatable, Sendable {
         warningFill: .statusWarningFill,
         dangerFill: .statusDangerFill,
         onStatusFill: .ink,
+        mediaScrim: .mediaScrim,
+        onMediaScrim: .white,
         isDark: false,
         hasGlow: true
     )
@@ -84,6 +88,8 @@ struct AppColors: Equatable, Sendable {
         warningFill: .statusWarningFill,
         dangerFill: .statusDangerFill,
         onStatusFill: .ink,
+        mediaScrim: .mediaScrim,
+        onMediaScrim: .white,
         isDark: true,
         hasGlow: true
     )
@@ -112,6 +118,8 @@ struct AppColors: Equatable, Sendable {
         warningFill: .statusWarningFill,
         dangerFill: .statusDangerFill,
         onStatusFill: .ink,
+        mediaScrim: .mediaScrim,
+        onMediaScrim: .white,
         isDark: true,
         hasGlow: false
     )
