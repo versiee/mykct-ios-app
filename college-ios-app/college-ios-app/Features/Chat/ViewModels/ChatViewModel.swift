@@ -144,7 +144,10 @@ final class ChatViewModel {
     }
 
     func attach(_ media: PickedMedia) {
-        guard canAttach else { return }
+        guard canAttach else {
+            if case .video(let url) = media { try? FileManager.default.removeItem(at: url) }
+            return
+        }
 
         state.preparing += 1
         Task {
@@ -158,6 +161,7 @@ final class ChatViewModel {
     }
 
     func removeDraft(_ id: UUID) {
+        state.drafts.filter { $0.id == id }.forEach(remove)
         state.drafts.removeAll { $0.id == id }
     }
 
@@ -187,6 +191,8 @@ final class ChatViewModel {
     }
 
     func discard(_ clientID: String) {
+        let discarded = state.pending.filter { $0.clientID == clientID && $0.failure != nil }
+        discarded.flatMap(\.attachments).forEach(remove)
         state.pending.removeAll { $0.clientID == clientID && $0.failure != nil }
     }
 
@@ -374,6 +380,10 @@ final class ChatViewModel {
             state.pending[index].uploaded[attachment.id] = form.attachmentID
         }
         return form.attachmentID
+    }
+
+    private func remove(_ attachment: AttachmentDraft) {
+        try? FileManager.default.removeItem(at: attachment.fileURL)
     }
 
     private func keep(_ attachments: [AttachmentDraft], as ids: [String]) {

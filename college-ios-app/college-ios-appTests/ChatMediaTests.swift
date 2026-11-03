@@ -108,6 +108,22 @@ struct ChatMediaTests {
         #expect((draft.thumb?.count ?? .max) <= 4096)
     }
 
+    @Test("Документ больше 15 МБ отклоняется без копии во временной папке")
+    func oversizedDocumentLeavesNoCopy() throws {
+        let temporary = FileManager.default.temporaryDirectory
+        let folder = temporary.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "big.zip")
+        try Data(count: ChatMediaPreparer.maxBytes + 1).write(to: source)
+        let before = Set(try FileManager.default.contentsOfDirectory(atPath: temporary.path()))
+
+        #expect(throws: ChatMediaError.tooLarge) { try ChatMediaPreparer.file(source) }
+
+        let after = Set(try FileManager.default.contentsOfDirectory(atPath: temporary.path()))
+        #expect(after.subtracting(before).filter { $0.hasSuffix(".zip") }.isEmpty)
+    }
+
     @Test("Видео уходит без геометки съёмки")
     func videoDropsLocation() async throws {
         let source = try await movie(location: "+55.7558+037.6173+150.000/")

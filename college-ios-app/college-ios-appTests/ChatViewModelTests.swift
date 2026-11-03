@@ -367,6 +367,25 @@ struct ChatViewModelTests {
         #expect(viewModel.state.drafts.isEmpty)
     }
 
+    @Test("Отправленный и убранный черновики не остаются во временной папке")
+    func draftFilesAreRemoved() async throws {
+        let viewModel = await model(FakeChatRepository())
+
+        viewModel.attach(.file(try scratchFile("pdf")))
+        await eventually { viewModel.state.drafts.count == 1 }
+        let sent = try #require(viewModel.state.drafts.first?.fileURL)
+        viewModel.send()
+        await eventually { viewModel.state.pending.isEmpty }
+
+        viewModel.attach(.file(try scratchFile("pdf")))
+        await eventually { viewModel.state.drafts.count == 1 }
+        let removed = try #require(viewModel.state.drafts.first)
+        viewModel.removeDraft(removed.id)
+
+        #expect(!FileManager.default.fileExists(atPath: sent.path()))
+        #expect(!FileManager.default.fileExists(atPath: removed.fileURL.path()))
+    }
+
     @Test("ATTACHMENT_NOT_UPLOADED: заново грузятся только названные вложения, в ту же форму")
     func reuploadsAfterConflict() async throws {
         let repository = FakeChatRepository(sendFailures: [

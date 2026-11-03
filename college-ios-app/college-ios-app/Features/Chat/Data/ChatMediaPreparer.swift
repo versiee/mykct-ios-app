@@ -35,9 +35,13 @@ nonisolated enum ChatMediaPreparer {
     @concurrent
     static func prepare(_ media: PickedMedia) async throws -> AttachmentDraft {
         switch media {
-        case .image(let data): try image(data)
-        case .video(let url): try await video(url)
-        case .file(let url): try file(url)
+        case .image(let data):
+            return try image(data)
+        case .video(let url):
+            defer { try? FileManager.default.removeItem(at: url) }
+            return try await video(url)
+        case .file(let url):
+            return try file(url)
         }
     }
 
@@ -62,6 +66,15 @@ nonisolated enum ChatMediaPreparer {
 
     static func video(_ url: URL) async throws -> AttachmentDraft {
         let output = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4")
+        do {
+            return try await video(url, exportingTo: output)
+        } catch {
+            try? FileManager.default.removeItem(at: output)
+            throw error
+        }
+    }
+
+    private static func video(_ url: URL, exportingTo output: URL) async throws -> AttachmentDraft {
         guard let session = AVAssetExportSession(
             asset: AVURLAsset(url: url),
             presetName: AVAssetExportPreset1280x720
@@ -105,11 +118,15 @@ nonisolated enum ChatMediaPreparer {
         let isScoped = url.startAccessingSecurityScopedResource()
         defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
 
+        guard try fileSize(url) <= maxBytes else { throw ChatMediaError.tooLarge }
+
         let copy = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).\(ext)")
         try FileManager.default.copyItem(at: url, to: copy)
         let size = try fileSize(copy)
-        guard size > 0 else { throw ChatMediaError.unreadable }
-        guard size <= maxBytes else { throw ChatMediaError.tooLarge }
+        guard size > 0, size <= maxBytes else {
+            try? FileManager.default.removeItem(at: copy)
+            throw size > 0 ? ChatMediaError.tooLarge : ChatMediaError.unreadable
+        }
 
         return AttachmentDraft(id: UUID(), kind: .file, fileURL: copy, name: name(url.lastPathComponent), size: size)
     }

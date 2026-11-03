@@ -19,15 +19,17 @@ nonisolated final class ChatMediaCache: Sendable {
 
     @concurrent
     func file(for media: BubbleMedia) async throws -> URL {
+        let target = location(id: media.id, name: media.name)
+        if FileManager.default.fileExists(atPath: target.path()) { return target }
         guard let url = media.url else { throw ChatMediaError.unreadable }
         if url.isFileURL { return url }
 
-        let target = location(id: media.id, name: media.name)
-        if FileManager.default.fileExists(atPath: target.path()) { return target }
-
         let (temporary, response) = try await session.download(from: url)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200...299).contains(status) else { throw APIError.statusCode(status, nil) }
+        guard (200...299).contains(status) else {
+            try? FileManager.default.removeItem(at: temporary)
+            throw APIError.statusCode(status, nil)
+        }
 
         try FileManager.default.createDirectory(
             at: target.deletingLastPathComponent(),
@@ -59,12 +61,17 @@ nonisolated final class ChatMediaCache: Sendable {
 
     func store(_ file: URL, id: String, name: String) {
         let target = location(id: id, name: name)
-        guard !FileManager.default.fileExists(atPath: target.path()) else { return }
+        guard !FileManager.default.fileExists(atPath: target.path()) else {
+            try? FileManager.default.removeItem(at: file)
+            return
+        }
         try? FileManager.default.createDirectory(
             at: target.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try? FileManager.default.copyItem(at: file, to: target)
+        if (try? FileManager.default.moveItem(at: file, to: target)) == nil {
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     private func location(id: String, name: String) -> URL {
