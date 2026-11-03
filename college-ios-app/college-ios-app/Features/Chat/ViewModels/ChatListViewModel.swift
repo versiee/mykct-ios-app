@@ -17,6 +17,8 @@ final class ChatListViewModel {
 
     @ObservationIgnored private var conversations: [Chat.ID: ChatViewModel] = [:]
     @ObservationIgnored private var titles: [Chat.ID: String] = [:]
+    @ObservationIgnored private var baselines: [Chat.ID: Int] = [:]
+    @ObservationIgnored private var counted: [Chat.ID: Set<Int>] = [:]
     private var loadTask: Task<Void, Never>?
     private var eventsTask: Task<Void, Never>?
     private var isActive = true
@@ -122,6 +124,8 @@ final class ChatListViewModel {
             let chats = try await repository.chats()
             try Task.checkCancellation()
             state.chats = chats
+            baselines = Dictionary(chats.map { ($0.id, $0.lastSeq) }, uniquingKeysWith: max)
+            counted = [:]
             state.error = nil
             state.isDisabled = false
             for chat in chats {
@@ -182,10 +186,12 @@ final class ChatListViewModel {
                 Task { await reload() }
                 return
             }
-            var chat = state.chats[index]
-            guard message.seq > (chat.lastMessage?.seq ?? 0) else { return }
+            guard message.seq > baselines[message.chatID, default: 0],
+                  counted[message.chatID, default: []].insert(message.seq).inserted
+            else { return }
 
-            chat.lastMessage = message
+            var chat = state.chats[index]
+            if message.seq > (chat.lastMessage?.seq ?? 0) { chat.lastMessage = message }
             chat.lastSeq = max(chat.lastSeq, message.seq)
             if message.sender.id == state.user?.id {
                 chat.unreadCount = 0

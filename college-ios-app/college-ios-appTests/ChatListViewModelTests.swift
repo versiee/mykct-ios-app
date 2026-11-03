@@ -99,6 +99,23 @@ struct ChatListViewModelTests {
         #expect(viewModel.state.unreadTotal == 1)
     }
 
+    @Test("События не по порядку: каждое чужое считается один раз, последнее - самое новое")
+    func outOfOrderUnread() async {
+        let (viewModel, repository) = await loaded(as: user("me"))
+
+        repository.feed.yield(.message(message(7, in: "group", from: "i24s0117")))
+        repository.feed.yield(.message(message(6, in: "group", from: "i24s0125")))
+        repository.feed.yield(.message(message(6, in: "group", from: "i24s0125")))
+        repository.feed.yield(.message(message(4, in: "group", from: "i24s0125")))
+        await eventually { viewModel.state.chats.first { $0.id == "group" }?.unreadCount == 2 }
+        try? await Task.sleep(for: .milliseconds(50))
+
+        let group = viewModel.state.chats.first { $0.id == "group" }
+        #expect(group?.unreadCount == 2)
+        #expect(group?.lastSeq == 7)
+        #expect(group?.lastMessage?.seq == 7)
+    }
+
     @Test("Своё сообщение и сообщения у админа не копят непрочитанные")
     func ownAndAdminStayRead() async {
         let (student, studentFeed) = await loaded(as: user("me"))
