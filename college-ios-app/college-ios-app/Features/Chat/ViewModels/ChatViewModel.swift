@@ -59,6 +59,10 @@ final class ChatViewModel {
         state.chat.canWrite && state.drafts.count + state.preparing < maxAttachments
     }
 
+    var isIdle: Bool {
+        !isVisible && draft.isEmpty && state.pending.isEmpty && state.drafts.isEmpty && state.preparing == 0
+    }
+
     // MARK: - Intents
 
     func appear() {

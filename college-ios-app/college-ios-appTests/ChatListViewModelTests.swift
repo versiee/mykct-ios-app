@@ -24,7 +24,7 @@ private actor FakeListRepository: ChatRepositoryProtocol {
     }
 
     func send(chatID: String, clientID: String, content: String, attachmentIDs: [String]) async throws -> ChatMessage {
-        throw APIError.cancelled
+        throw APIError.url(URLError(.notConnectedToInternet))
     }
 
     func createAttachment(chatID: String, draft: AttachmentDraft) async throws -> UploadForm {
@@ -134,6 +134,31 @@ struct ChatListViewModelTests {
 
         conversation.appear()
         #expect(viewModel.state.chats.first { $0.id == "group" }?.unreadCount == 0)
+    }
+
+    @Test("Неотправленное и черновик переживают переход в другой чат, пустые чаты не копятся")
+    func keepsUnsentAcrossChats() async {
+        let (viewModel, _) = await loaded(as: user("me"))
+        let group = viewModel.conversation(for: "group")
+        group.appear()
+        group.draft = "Скиньте методичку"
+        group.send()
+        await eventually { group.state.pending.first?.failure != nil }
+        group.draft = "недописанный текст"
+        group.disappear()
+
+        let profile = viewModel.conversation(for: "profile")
+        profile.appear()
+        profile.disappear()
+
+        let again = viewModel.conversation(for: "group")
+        #expect(again === group)
+        #expect(again.state.pending.map(\.failure) == ["Нет связи"])
+        #expect(again.draft == "недописанный текст")
+
+        _ = viewModel.conversation(for: "english")
+        #expect(viewModel.conversation(for: "profile") !== profile)
+        #expect(viewModel.conversation(for: "group") === group)
     }
 
     @Test("Открытый чат не копит непрочитанные, повтор по seq игнорируется")

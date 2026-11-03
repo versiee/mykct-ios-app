@@ -14,7 +14,7 @@ final class ChatListViewModel {
 
     private let repository: ChatRepositoryProtocol
 
-    @ObservationIgnored private var conversation: ChatViewModel?
+    @ObservationIgnored private var conversations: [Chat.ID: ChatViewModel] = [:]
     private var loadTask: Task<Void, Never>?
     private var eventsTask: Task<Void, Never>?
     private var isActive = true
@@ -72,8 +72,9 @@ final class ChatListViewModel {
     }
 
     func conversation(for id: Chat.ID) -> ChatViewModel {
-        if let conversation, conversation.chatID == id { return conversation }
+        if let conversation = conversations[id] { return conversation }
 
+        conversations = conversations.filter { !$0.value.isIdle }
         let created = ChatViewModel(
             chat: state.chats.first { $0.id == id } ?? .placeholder(id: id),
             userID: state.user?.id ?? "",
@@ -84,7 +85,7 @@ final class ChatListViewModel {
         } onVisibility: { [weak self] isVisible in
             self?.setVisible(id, isVisible)
         }
-        conversation = created
+        conversations[id] = created
         return created
     }
 
@@ -115,8 +116,8 @@ final class ChatListViewModel {
             state.chats = chats
             state.error = nil
             state.isDisabled = false
-            if let conversation, let chat = chats.first(where: { $0.id == conversation.chatID }) {
-                conversation.update(chat: chat)
+            for chat in chats {
+                conversations[chat.id]?.update(chat: chat)
             }
         } catch {
             guard !ErrorText.isCancellation(error) else { return }
@@ -158,7 +159,7 @@ final class ChatListViewModel {
 
     private func receive(_ event: ChatEvent) {
         apply(event)
-        conversation?.receive(event)
+        conversations.values.forEach { $0.receive(event) }
     }
 
     private func apply(_ event: ChatEvent) {
@@ -205,7 +206,7 @@ final class ChatListViewModel {
         loadTask?.cancel()
         eventsTask?.cancel()
         eventsTask = nil
-        conversation = nil
+        conversations = [:]
         visibleChatID = nil
         state.chats = []
         state.error = nil
