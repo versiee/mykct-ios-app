@@ -8,6 +8,8 @@ import Foundation
 import ImageIO
 import UIKit
 
+private nonisolated let memoryLimit = 64 * 1024 * 1024
+
 nonisolated protocol ChatMediaCacheProtocol: Sendable {
     func file(for media: BubbleMedia) async throws -> URL
     func image(for media: BubbleMedia, side: Int) async throws -> UIImage
@@ -19,6 +21,11 @@ nonisolated protocol ChatMediaCacheProtocol: Sendable {
 nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
 
     private let session = URLSession(configuration: .ephemeral)
+    nonisolated(unsafe) private let memory: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = memoryLimit
+        return cache
+    }()
     private let directory = FileManager.default
         .urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appending(path: "chat-media", directoryHint: .isDirectory)
@@ -48,20 +55,39 @@ nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
 
     @concurrent
     func image(for media: BubbleMedia, side: Int) async throws -> UIImage {
-        let url = try await file(for: media)
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = ChatMediaPreparer.downsampled(source, to: side)
-        else { throw ChatMediaError.unreadable }
-        return UIImage(cgImage: image)
+        let key = "\(media.id)@\(side)" as NSString
+        if let image = memory.object(forKey: key) { return image }
+
+        let image = try decoded(try await file(for: media), side: side)
+        remember(image, as: key)
+        return image
     }
 
     @concurrent
     func poster(for media: BubbleMedia, side: Int) async throws -> UIImage {
+        let key = "\(media.id)@poster\(side)" as NSString
+        if let image = memory.object(forKey: key) { return image }
+
+        let saved = location(id: media.id, name: "poster-\(side).jpg")
+        if let image = try? decoded(saved, side: side) {
+            remember(image, as: key)
+            return image
+        }
+
         guard let url = playback(for: media) else { throw ChatMediaError.unreadable }
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: side, height: side)
-        return UIImage(cgImage: try await generator.image(at: .zero).image)
+        let image = UIImage(cgImage: try await generator.image(at: .zero).image)
+        if !url.isFileURL, let data = image.jpegData(compressionQuality: 0.8) {
+            try? FileManager.default.createDirectory(
+                at: saved.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try? data.write(to: saved)
+        }
+        remember(image, as: key)
+        return image
     }
 
     func playback(for media: BubbleMedia) -> URL? {
@@ -81,6 +107,18 @@ nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
         if (try? FileManager.default.moveItem(at: file, to: target)) == nil {
             try? FileManager.default.removeItem(at: file)
         }
+    }
+
+    private func decoded(_ url: URL, side: Int) throws -> UIImage {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = ChatMediaPreparer.downsampled(source, to: side)
+        else { throw ChatMediaError.unreadable }
+        return UIImage(cgImage: image)
+    }
+
+    private func remember(_ image: UIImage, as key: NSString) {
+        let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        memory.setObject(image, forKey: key, cost: cost)
     }
 
     private func cached(_ media: BubbleMedia) -> URL? {

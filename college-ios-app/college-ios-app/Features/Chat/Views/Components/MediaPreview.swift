@@ -38,6 +38,8 @@ struct MediaPreview: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .task(id: media.url) { load.start(media) }
+        .onScrollVisibilityChange(threshold: 0.01) { isVisible in
+            if isVisible { load.start(media) } else { load.stop() }
+        }
     }
 }

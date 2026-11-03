@@ -124,6 +124,20 @@ struct ChatMediaTests {
         #expect(after.subtracting(before).filter { $0.hasSuffix(".zip") }.isEmpty)
     }
 
+    @Test("Декодированное фото второй раз берётся из памяти")
+    func decodedImageIsCached() async throws {
+        let draft = try ChatMediaPreparer.image(try photo(width: 800, height: 600))
+        defer { try? FileManager.default.removeItem(at: draft.fileURL) }
+        let media = BubbleMedia(draft: draft)
+        let cache = ChatMediaCache()
+
+        let first = try await cache.image(for: media, side: 200)
+        let second = try await cache.image(for: media, side: 200)
+
+        #expect(first === second)
+        #expect(max(first.size.width, first.size.height) == 200)
+    }
+
     @Test("Видео уходит без геометки съёмки")
     func videoDropsLocation() async throws {
         let source = try await movie(location: "+55.7558+037.6173+150.000/")
