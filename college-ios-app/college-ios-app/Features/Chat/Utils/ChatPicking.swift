@@ -25,10 +25,14 @@ nonisolated struct PickedMovie: Transferable {
 
 enum ChatPicking {
 
-    static func load(_ item: PhotosPickerItem) async -> PickedMedia? {
+    static func load(_ item: PhotosPickerItem) async throws -> PickedMedia {
         if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
-            return (try? await item.loadTransferable(type: PickedMovie.self)).map { .video($0.url) }
+            guard let movie = try await item.loadTransferable(type: PickedMovie.self) else {
+                throw ChatMediaError.unreadable
+            }
+            return .video(movie.url)
         }
-        return (try? await item.loadTransferable(type: Data.self)).map { .image($0) }
+        guard let data = try await item.loadTransferable(type: Data.self) else { throw ChatMediaError.unreadable }
+        return .image(data)
     }
 }

@@ -447,6 +447,31 @@ struct ChatViewModelTests {
         #expect(viewModel.state.messages.map(\.content) == ["после отмены"])
     }
 
+    @Test("Выбор вложений: плитка сразу, ошибка и лишнее - не молча")
+    func pickingFeedback() async throws {
+        let viewModel = await model(FakeChatRepository())
+
+        viewModel.attach { throw ChatMediaError.unreadable }
+        #expect(viewModel.state.preparing.count == 1)
+        await eventually { viewModel.state.notice != nil }
+        #expect(viewModel.state.notice == "Не удалось прочитать файл")
+        #expect(viewModel.state.preparing.isEmpty)
+        viewModel.dismissNotice()
+
+        for _ in 0..<4 {
+            viewModel.attach(.file(try scratchFile("pdf")))
+        }
+        await eventually { viewModel.state.drafts.count == 4 }
+        #expect(viewModel.remainingAttachments == 6)
+
+        for _ in 0..<7 {
+            viewModel.attach(.file(try scratchFile("pdf")))
+        }
+        await eventually { viewModel.state.drafts.count == 10 }
+        #expect(viewModel.state.notice == "Можно прикрепить не больше 10 вложений")
+        #expect(viewModel.remainingAttachments == 0)
+    }
+
     @Test("Отправленный и убранный черновики не остаются во временной папке")
     func draftFilesAreRemoved() async throws {
         let viewModel = await model(FakeChatRepository())

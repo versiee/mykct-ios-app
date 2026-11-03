@@ -66,8 +66,12 @@ final class ChatViewModel {
         ChatTimeline.items(messages: state.messages, pending: state.pending, userID: userID)
     }
 
+    var remainingAttachments: Int {
+        state.chat.canWrite ? max(maxAttachments - state.drafts.count - state.preparing.count, 0) : 0
+    }
+
     var canAttach: Bool {
-        state.chat.canWrite && state.drafts.count + state.preparing.count < maxAttachments
+        remainingAttachments > 0
     }
 
     var isIdle: Bool {
@@ -153,8 +157,13 @@ final class ChatViewModel {
     }
 
     func attach(_ media: PickedMedia) {
+        if !canAttach, case .video(let url) = media { try? FileManager.default.removeItem(at: url) }
+        attach { media }
+    }
+
+    func attach(loading load: @escaping () async throws -> PickedMedia) {
         guard canAttach else {
-            if case .video(let url) = media { try? FileManager.default.removeItem(at: url) }
+            state.notice = "Можно прикрепить не больше \(maxAttachments) вложений"
             return
         }
 
@@ -166,7 +175,7 @@ final class ChatViewModel {
                 prepareTasks[id] = nil
             }
             do {
-                let draft = try await ChatMediaPreparer.prepare(media)
+                let draft = try await ChatMediaPreparer.prepare(try await load())
                 if Task.isCancelled { remove(draft) } else { state.drafts.append(draft) }
             } catch {
                 guard !Task.isCancelled, !ErrorText.isCancellation(error) else { return }
@@ -247,6 +256,10 @@ final class ChatViewModel {
 
     func dismissNotice() {
         state.notice = nil
+    }
+
+    func report(_ notice: String) {
+        state.notice = notice
     }
 
     func preview(_ media: BubbleMedia, side: Int) -> MediaLoad {

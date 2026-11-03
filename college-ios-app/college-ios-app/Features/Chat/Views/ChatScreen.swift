@@ -58,16 +58,14 @@ struct ChatScreen: View {
             .photosPicker(
                 isPresented: $isPickingMedia,
                 selection: $picked,
-                maxSelectionCount: 10,
+                maxSelectionCount: max(viewModel.remainingAttachments, 1),
                 matching: .any(of: [.images, .videos])
             )
             .onChange(of: picked) { _, items in
                 guard !items.isEmpty else { return }
                 picked = []
-                Task {
-                    for item in items {
-                        if let media = await ChatPicking.load(item) { viewModel.attach(media) }
-                    }
+                for item in items {
+                    viewModel.attach { try await ChatPicking.load(item) }
                 }
             }
             .fileImporter(
@@ -75,8 +73,12 @@ struct ChatScreen: View {
                 allowedContentTypes: ChatMediaPreparer.documentTypes,
                 allowsMultipleSelection: true
             ) { result in
-                guard case .success(let urls) = result else { return }
-                urls.forEach { viewModel.attach(.file($0)) }
+                switch result {
+                case .success(let urls):
+                    urls.forEach { viewModel.attach(.file($0)) }
+                case .failure(let error):
+                    viewModel.report(ErrorText.message(for: error) ?? "Не удалось открыть файл")
+                }
             }
             .fullScreenCover(item: $viewModel.viewer) { media in
                 MediaViewer(
