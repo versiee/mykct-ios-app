@@ -125,9 +125,11 @@ final class ChatListViewModel {
     }
 
     private func performLoad() async {
+        let requester = state.user?.id
         do {
             let chats = try await repository.chats()
             try Task.checkCancellation()
+            guard requester != nil, state.user?.id == requester else { return }
             state.chats = chats
             baselines = Dictionary(chats.map { ($0.id, $0.lastSeq) }, uniquingKeysWith: max)
             counted = [:]
@@ -137,7 +139,7 @@ final class ChatListViewModel {
                 conversations[chat.id]?.update(chat: chat)
             }
         } catch {
-            guard !ErrorText.isCancellation(error) else { return }
+            guard !ErrorText.isCancellation(error), state.user?.id == requester else { return }
             state.isDisabled = ErrorText.isFeatureDisabled(error)
             state.error = ErrorText.message(for: error) ?? "Не удалось загрузить чаты"
         }
