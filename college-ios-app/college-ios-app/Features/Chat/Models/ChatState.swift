@@ -23,7 +23,7 @@ nonisolated struct ChatState: Equatable, Sendable {
     var messages: [ChatMessage] = []
     var pending: [PendingMessage] = []
     var drafts: [AttachmentDraft] = []
-    var preparing = 0
+    var preparing: [UUID] = []
     var hasOlder = false
     var isLoaded = false
     var isLoadingOlder = false

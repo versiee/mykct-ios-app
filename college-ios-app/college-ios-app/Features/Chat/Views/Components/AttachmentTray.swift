@@ -12,7 +12,7 @@ struct AttachmentTray: View {
     @Environment(\.colors) private var colors
 
     let drafts: [AttachmentDraft]
-    let isPreparing: Bool
+    let preparing: [UUID]
     let onRemove: (UUID) -> Void
     let preview: (BubbleMedia) -> MediaLoad
 
@@ -22,11 +22,12 @@ struct AttachmentTray: View {
                 ForEach(drafts) { draft in
                     tile(draft)
                 }
-                if isPreparing {
+                ForEach(preparing, id: \.self) { id in
                     Swirl()
                         .frame(width: 24, height: 24)
                         .frame(width: tileSide, height: tileSide)
                         .glassSurface(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                        .overlay(alignment: .topTrailing) { removeButton(id) }
                 }
             }
             .padding(.vertical, 2)
@@ -38,20 +39,22 @@ struct AttachmentTray: View {
         preview(draft)
             .frame(width: tileSide, height: tileSide)
             .clipShape(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-            .overlay(alignment: .topTrailing) {
-                Button {
-                    onRemove(draft.id)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(colors.onSurface)
-                        .frame(width: 22, height: 22)
-                        .glassSurface(Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(4)
-                .accessibilityLabel("Убрать вложение")
-            }
+            .overlay(alignment: .topTrailing) { removeButton(draft.id) }
+    }
+
+    private func removeButton(_ id: UUID) -> some View {
+        Button {
+            onRemove(id)
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(colors.onSurface)
+                .frame(width: 22, height: 22)
+                .glassSurface(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(4)
+        .accessibilityLabel("Убрать вложение")
     }
 
     @ViewBuilder

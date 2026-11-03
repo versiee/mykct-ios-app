@@ -13,7 +13,7 @@ struct ChatComposer: View {
 
     @Binding var text: String
     let drafts: [AttachmentDraft]
-    let isPreparing: Bool
+    let preparing: [UUID]
     let canAttach: Bool
     let onPickMedia: () -> Void
     let onPickFile: () -> Void
@@ -22,13 +22,13 @@ struct ChatComposer: View {
     let onSend: () -> Void
 
     private var canSend: Bool {
-        !isPreparing && (!drafts.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        !drafts.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
         VStack(spacing: 8) {
-            if !drafts.isEmpty || isPreparing {
-                AttachmentTray(drafts: drafts, isPreparing: isPreparing, onRemove: onRemove, preview: preview)
+            if !drafts.isEmpty || !preparing.isEmpty {
+                AttachmentTray(drafts: drafts, preparing: preparing, onRemove: onRemove, preview: preview)
             }
 
             HStack(alignment: .bottom, spacing: 8) {

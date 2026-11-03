@@ -81,7 +81,7 @@ nonisolated enum ChatMediaPreparer {
         ) else { throw ChatMediaError.unreadable }
         session.shouldOptimizeForNetworkUse = true
         session.metadataItemFilter = .forSharing()
-        try await session.export(to: output, as: .mp4)
+        try await export(session, to: output)
 
         let size = try fileSize(output)
         guard size <= maxBytes else { throw ChatMediaError.tooLarge }
@@ -109,6 +109,33 @@ nonisolated enum ChatMediaPreparer {
             draft.height = Int(abs(box.height))
         }
         return draft
+    }
+
+    private static func export(_ session: AVAssetExportSession, to output: URL) async throws {
+        let scratch = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        session.directoryForTemporaryFiles = scratch
+
+        nonisolated(unsafe) let exporting = session
+        let watcher = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard folderSize(scratch) > maxBytes else { continue }
+                exporting.cancelExport()
+                return true
+            }
+            return false
+        }
+        do {
+            try await session.export(to: output, as: .mp4)
+            watcher.cancel()
+        } catch {
+            watcher.cancel()
+            if await watcher.value { throw ChatMediaError.tooLarge }
+            throw error
+        }
     }
 
     static func file(_ url: URL) throws -> AttachmentDraft {
@@ -186,6 +213,14 @@ nonisolated enum ChatMediaPreparer {
 
     private static func fileSize(_ url: URL) throws -> Int {
         try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+    }
+
+    private static func folderSize(_ folder: URL) -> Int {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? []
+        return names.reduce(0) { total, name in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: folder.appending(path: name).path())
+            return total + ((attributes?[.size] as? NSNumber)?.intValue ?? 0)
+        }
     }
 
     private static func name(_ raw: String) -> String {

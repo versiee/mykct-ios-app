@@ -33,6 +33,40 @@ private func photo(width: Int, height: Int) throws -> Data {
     return data as Data
 }
 
+private func noise(seconds: Int) async throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mov")
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        AVVideoCodecKey: AVVideoCodecType.h264,
+        AVVideoWidthKey: 1280,
+        AVVideoHeightKey: 720,
+        AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 40_000_000],
+    ])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey as String: 1280,
+        kCVPixelBufferHeightKey as String: 720,
+    ])
+    writer.add(input)
+    #expect(writer.startWriting())
+    writer.startSession(atSourceTime: .zero)
+    for frame in 0..<(seconds * 30) {
+        while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+        var buffer: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, try #require(adaptor.pixelBufferPool), &buffer)
+        let pixels = try #require(buffer)
+        CVPixelBufferLockBaseAddress(pixels, [])
+        if let base = CVPixelBufferGetBaseAddress(pixels) {
+            arc4random_buf(base, CVPixelBufferGetDataSize(pixels))
+        }
+        CVPixelBufferUnlockBaseAddress(pixels, [])
+        adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+    }
+    input.markAsFinished()
+    await writer.finishWriting()
+    return url
+}
+
 private func movie(location: String) async throws -> URL {
     let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mov")
     let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -136,6 +170,19 @@ struct ChatMediaTests {
 
         #expect(first === second)
         #expect(max(first.size.width, first.size.height) == 200)
+    }
+
+    @Test("Видео больше 15 МБ отклоняется, экспорт не остаётся во временной папке")
+    func oversizedVideo() async throws {
+        let source = try await noise(seconds: 5)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let temporary = FileManager.default.temporaryDirectory
+        let before = Set(try FileManager.default.contentsOfDirectory(atPath: temporary.path()))
+
+        await #expect(throws: ChatMediaError.tooLarge) { try await ChatMediaPreparer.video(source) }
+
+        let after = Set(try FileManager.default.contentsOfDirectory(atPath: temporary.path()))
+        #expect(after.subtracting(before).filter { $0.hasSuffix(".mp4") }.isEmpty)
     }
 
     @Test("Видео уходит без геометки съёмки")

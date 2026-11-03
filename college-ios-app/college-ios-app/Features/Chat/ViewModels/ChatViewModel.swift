@@ -35,6 +35,9 @@ final class ChatViewModel {
     private var olderTask: Task<Void, Never>?
     private var gapTask: Task<Void, Never>?
     private var sendTask: Task<Void, Never>?
+    private var sending: String?
+    private var sendGeneration = 0
+    private var prepareTasks: [UUID: Task<Void, Never>] = [:]
     private var readTask: Task<Void, Never>?
     private var readSeq = 0
     private var isAtBottom = true
@@ -64,11 +67,11 @@ final class ChatViewModel {
     }
 
     var canAttach: Bool {
-        state.chat.canWrite && state.drafts.count + state.preparing < maxAttachments
+        state.chat.canWrite && state.drafts.count + state.preparing.count < maxAttachments
     }
 
     var isIdle: Bool {
-        !isVisible && draft.isEmpty && state.pending.isEmpty && state.drafts.isEmpty && state.preparing == 0
+        !isVisible && draft.isEmpty && state.pending.isEmpty && state.drafts.isEmpty && state.preparing.isEmpty
     }
 
     // MARK: - Intents
@@ -155,18 +158,29 @@ final class ChatViewModel {
             return
         }
 
-        state.preparing += 1
-        Task {
-            defer { state.preparing -= 1 }
+        let id = UUID()
+        state.preparing.append(id)
+        prepareTasks[id] = Task {
+            defer {
+                state.preparing.removeAll { $0 == id }
+                prepareTasks[id] = nil
+            }
             do {
-                state.drafts.append(try await ChatMediaPreparer.prepare(media))
+                let draft = try await ChatMediaPreparer.prepare(media)
+                if Task.isCancelled { remove(draft) } else { state.drafts.append(draft) }
             } catch {
+                guard !Task.isCancelled, !ErrorText.isCancellation(error) else { return }
                 state.notice = ErrorText.message(for: error) ?? "Не удалось подготовить вложение"
             }
         }
     }
 
     func removeDraft(_ id: UUID) {
+        if let task = prepareTasks.removeValue(forKey: id) {
+            task.cancel()
+            state.preparing.removeAll { $0 == id }
+            return
+        }
         state.drafts.filter { $0.id == id }.forEach(remove)
         state.drafts.removeAll { $0.id == id }
     }
@@ -174,7 +188,7 @@ final class ChatViewModel {
     func send() {
         let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let attachments = state.drafts
-        guard state.chat.canWrite, state.preparing == 0, !content.isEmpty || !attachments.isEmpty else { return }
+        guard state.chat.canWrite, !content.isEmpty || !attachments.isEmpty else { return }
 
         draft = ""
         state.drafts = []
@@ -197,9 +211,16 @@ final class ChatViewModel {
     }
 
     func discard(_ clientID: String) {
-        let discarded = state.pending.filter { $0.clientID == clientID && $0.failure != nil }
-        discarded.flatMap(\.attachments).forEach(remove)
-        state.pending.removeAll { $0.clientID == clientID && $0.failure != nil }
+        guard let pending = state.pending.first(where: { $0.clientID == clientID }) else { return }
+        if sending == clientID {
+            sendGeneration += 1
+            sendTask?.cancel()
+            sendTask = nil
+            sending = nil
+        }
+        pending.attachments.forEach(remove)
+        state.pending.removeAll { $0.clientID == clientID }
+        deliver()
     }
 
     func delete(_ seq: Int) {
@@ -351,10 +372,15 @@ final class ChatViewModel {
 
     private func deliver() {
         guard sendTask == nil else { return }
+        sendGeneration += 1
+        let generation = sendGeneration
         sendTask = Task {
-            while let pending = state.pending.first(where: { $0.failure == nil }) {
+            while sendGeneration == generation, let pending = state.pending.first(where: { $0.failure == nil }) {
+                sending = pending.clientID
                 await transmit(pending)
             }
+            guard sendGeneration == generation else { return }
+            sending = nil
             sendTask = nil
         }
     }

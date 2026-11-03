@@ -242,7 +242,7 @@ struct ChatScreen: View {
             ChatComposer(
                 text: $viewModel.draft,
                 drafts: state.drafts,
-                isPreparing: state.preparing > 0,
+                preparing: state.preparing,
                 canAttach: viewModel.canAttach,
                 onPickMedia: { isPickingMedia = true },
                 onPickFile: { isPickingFile = true },

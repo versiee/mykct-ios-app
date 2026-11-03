@@ -192,6 +192,8 @@ struct MessageBubble: View {
         if case .failed = bubble.status {
             Button("Повторить", systemImage: "arrow.clockwise", action: onRetry)
             Button("Удалить", systemImage: "trash", role: .destructive, action: onDiscard)
+        } else if bubble.status == .sending {
+            Button("Отменить", systemImage: "xmark", role: .destructive, action: onDiscard)
         } else if canDelete, bubble.seq != nil {
             Button("Удалить", systemImage: "trash", role: .destructive, action: onDelete)
         }

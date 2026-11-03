@@ -407,6 +407,46 @@ struct ChatViewModelTests {
         #expect(viewModel.state.drafts.isEmpty)
     }
 
+    @Test("Подготовка вложения не держит текст и отменяется крестиком")
+    func preparingDoesNotBlock() async throws {
+        let repository = FakeChatRepository()
+        let viewModel = await model(repository)
+
+        viewModel.attach(.file(try scratchFile("pdf")))
+        viewModel.draft = "текст"
+        viewModel.send()
+        #expect(viewModel.state.pending.map(\.content) == ["текст"])
+
+        let id = try #require(viewModel.state.preparing.first)
+        viewModel.removeDraft(id)
+        #expect(viewModel.state.preparing.isEmpty)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(viewModel.state.drafts.isEmpty)
+        #expect(await repository.sentAttachmentIDs == [[]])
+    }
+
+    @Test("Отправку в полёте можно отменить, очередь идёт дальше")
+    func cancelsSending() async throws {
+        let repository = FakeChatRepository(uploadDelay: .milliseconds(400))
+        let viewModel = await model(repository)
+
+        viewModel.attach(.file(try scratchFile("pdf")))
+        await eventually { viewModel.state.drafts.count == 1 }
+        viewModel.send()
+        let clientID = try #require(viewModel.state.pending.first?.clientID)
+        try await Task.sleep(for: .milliseconds(100))
+        viewModel.discard(clientID)
+        #expect(viewModel.state.pending.isEmpty)
+
+        viewModel.draft = "после отмены"
+        viewModel.send()
+        await eventually { viewModel.state.pending.isEmpty }
+        try await Task.sleep(for: .milliseconds(500))
+
+        #expect(await repository.sentAttachmentIDs == [[]])
+        #expect(viewModel.state.messages.map(\.content) == ["после отмены"])
+    }
+
     @Test("Отправленный и убранный черновики не остаются во временной папке")
     func draftFilesAreRemoved() async throws {
         let viewModel = await model(FakeChatRepository())
