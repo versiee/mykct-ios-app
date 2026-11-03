@@ -83,6 +83,7 @@ final class ChatViewModel {
         isVisible = true
         isAtBottom = true
         onVisibility(true)
+        dropExpiredLinks()
         load()
     }
 
@@ -301,7 +302,9 @@ final class ChatViewModel {
         case .messageDeleted(let id, let seq) where id == chatID:
             insert(.tombstone(chatID: id, seq: seq))
         case .ready:
-            if isVisible { load() }
+            guard isVisible else { break }
+            dropExpiredLinks()
+            load()
         default:
             break
         }
@@ -316,6 +319,17 @@ final class ChatViewModel {
         state.isLoaded = true
         dropDelivered()
         markRead()
+    }
+
+    private func dropExpiredLinks() {
+        let now = Date.now
+        let isExpired = state.messages.contains { message in
+            message.attachments.contains { $0.urlExpiresAt.map { $0 <= now } ?? false }
+        }
+        guard isExpired else { return }
+        state.messages = []
+        state.hasOlder = false
+        state.isLoaded = false
     }
 
     private func insert(_ message: ChatMessage) {

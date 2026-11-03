@@ -12,6 +12,8 @@ struct MediaPreview: View {
     let media: BubbleMedia
     let load: MediaLoad
 
+    @State private var isVisible = false
+
     var body: some View {
         ZStack {
             if let image = load.image {
@@ -38,8 +40,12 @@ struct MediaPreview: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .onScrollVisibilityChange(threshold: 0.01) { isVisible in
-            if isVisible { load.start(media) } else { load.stop() }
+        .onScrollVisibilityChange(threshold: 0.01) { visible in
+            isVisible = visible
+            if visible { load.start(media) } else { load.stop() }
+        }
+        .onChange(of: media.url) {
+            if isVisible { load.start(media) }
         }
     }
 }

@@ -16,6 +16,7 @@ final class MediaLoad {
     @ObservationIgnored private let side: Int
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var failedURL: URL?
 
     init(cache: ChatMediaCacheProtocol, side: Int) {
         self.cache = cache
@@ -23,6 +24,7 @@ final class MediaLoad {
     }
 
     func start(_ media: BubbleMedia) {
+        if isFailed, media.url != failedURL { isFailed = false }
         guard image == nil, task == nil, !isFailed else { return }
 
         generation += 1
@@ -34,6 +36,7 @@ final class MediaLoad {
             guard generation == current else { return }
             image = loaded
             isFailed = loaded == nil
+            failedURL = loaded == nil ? media.url : nil
             task = nil
         }
     }

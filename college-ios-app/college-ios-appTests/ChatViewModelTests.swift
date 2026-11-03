@@ -63,6 +63,13 @@ private nonisolated final class FakeMediaCache: ChatMediaCacheProtocol {
     }
 }
 
+private func linkedMedia(_ link: String) -> BubbleMedia {
+    BubbleMedia(attachment: ChatAttachment(
+        id: "a1", kind: .image, mime: "image/jpeg", name: "a.jpg", size: 1, width: nil, height: nil,
+        durationMs: nil, thumb: nil, url: URL(string: link), urlExpiresAt: nil
+    ))
+}
+
 private func page(_ seqs: ClosedRange<Int>, hasMore: Bool) -> ChatPage {
     ChatPage(messages: seqs.map { message($0) }, hasMore: hasMore)
 }
@@ -635,6 +642,54 @@ struct ChatViewModelTests {
         load.retry(media)
         await eventually { load.image != nil }
         #expect(!load.isFailed)
+    }
+
+    @Test("Превью на протухшей ссылке грузится заново, когда ссылка сменилась")
+    func previewRetriesFreshLink() async {
+        let viewModel = ChatViewModel(
+            chat: chat,
+            userID: me.id,
+            isAdmin: false,
+            repository: FakeChatRepository(),
+            mediaCache: FakeMediaCache(failures: 1)
+        )
+        let stale = linkedMedia("https://media.test/a1.jpg?sig=old")
+        let load = viewModel.preview(stale, side: 720)
+
+        load.start(stale)
+        await eventually { load.isFailed }
+        load.start(stale)
+        #expect(load.isFailed)
+
+        load.start(linkedMedia("https://media.test/a1.jpg?sig=new"))
+        await eventually { load.image != nil }
+        #expect(!load.isFailed)
+    }
+
+    @Test("Чат с протухшими ссылками при входе загружается начисто")
+    func expiredLinksReload() async {
+        let expired = ChatAttachment(
+            id: "a1", kind: .image, mime: "image/jpeg", name: "a.jpg", size: 1, width: nil, height: nil,
+            durationMs: nil, thumb: nil, url: URL(string: "https://media.test/a1.jpg"),
+            urlExpiresAt: .now.addingTimeInterval(-60)
+        )
+        var old = message(10)
+        old.attachments = [expired]
+        let repository = FakeChatRepository(
+            latest: ChatPage(messages: [old, message(11)], hasMore: true),
+            older: ChatPage(messages: [message(9)], hasMore: false)
+        )
+        let viewModel = await model(repository)
+        viewModel.loadOlder()
+        await eventually { viewModel.state.messages.first?.seq == 9 }
+        await repository.setLatest(page(11...12, hasMore: true))
+
+        viewModel.disappear()
+        viewModel.appear()
+        await eventually { viewModel.state.messages.last?.seq == 12 }
+
+        #expect(viewModel.state.messages.map(\.seq) == [11, 12])
+        #expect(viewModel.state.hasOlder)
     }
 
     @Test("Не админ ничего не удаляет")
