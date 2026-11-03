@@ -5,6 +5,7 @@
 
 import Foundation
 import Testing
+import UIKit
 @testable import college_ios_app
 
 private actor FakeListRepository: ChatRepositoryProtocol {
@@ -42,6 +43,14 @@ private actor FakeListRepository: ChatRepositoryProtocol {
     nonisolated func events() -> AsyncThrowingStream<ChatEvent, Error> { stream }
 }
 
+private nonisolated final class FakeMediaCache: ChatMediaCacheProtocol {
+    func file(for media: BubbleMedia) async throws -> URL { throw ChatMediaError.unreadable }
+    func image(for media: BubbleMedia, side: Int) async throws -> UIImage { UIImage() }
+    func poster(for media: BubbleMedia, side: Int) async throws -> UIImage { UIImage() }
+    func playback(for media: BubbleMedia) -> URL? { nil }
+    func store(_ file: URL, id: String, name: String) {}
+}
+
 private func user(_ id: String, role: String = "student") -> User {
     User(id: id, username: id, role: role, academicGroup: "ИТ24-11", profile: nil, subgroup: nil, englishGroup: nil)
 }
@@ -67,7 +76,7 @@ private func eventually(_ condition: () -> Bool) async {
 @MainActor
 private func loaded(as current: User) async -> (ChatListViewModel, FakeListRepository) {
     let repository = FakeListRepository(rooms: rooms)
-    let viewModel = ChatListViewModel(repository: repository)
+    let viewModel = ChatListViewModel(repository: repository, mediaCache: FakeMediaCache())
     viewModel.sync(user: current, isBootstrapping: false)
     await eventually { viewModel.state.isLoaded }
     return (viewModel, repository)

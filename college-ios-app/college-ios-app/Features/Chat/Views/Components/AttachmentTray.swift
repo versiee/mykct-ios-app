@@ -14,6 +14,7 @@ struct AttachmentTray: View {
     let drafts: [AttachmentDraft]
     let isPreparing: Bool
     let onRemove: (UUID) -> Void
+    let preview: (BubbleMedia) -> MediaLoad
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -69,7 +70,8 @@ struct AttachmentTray: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(colors.surfaceVariant)
         } else {
-            MediaPreview(media: BubbleMedia(draft: draft), side: 192)
+            let media = BubbleMedia(draft: draft)
+            MediaPreview(media: media, load: preview(media))
         }
     }
 }

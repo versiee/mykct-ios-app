@@ -8,9 +8,15 @@ import Foundation
 import ImageIO
 import UIKit
 
-nonisolated final class ChatMediaCache: Sendable {
+nonisolated protocol ChatMediaCacheProtocol: Sendable {
+    func file(for media: BubbleMedia) async throws -> URL
+    func image(for media: BubbleMedia, side: Int) async throws -> UIImage
+    func poster(for media: BubbleMedia, side: Int) async throws -> UIImage
+    func playback(for media: BubbleMedia) -> URL?
+    func store(_ file: URL, id: String, name: String)
+}
 
-    static let shared = ChatMediaCache()
+nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
 
     private let session = URLSession(configuration: .ephemeral)
     private let directory = FileManager.default
@@ -19,8 +25,7 @@ nonisolated final class ChatMediaCache: Sendable {
 
     @concurrent
     func file(for media: BubbleMedia) async throws -> URL {
-        let target = location(id: media.id, name: media.name)
-        if FileManager.default.fileExists(atPath: target.path()) { return target }
+        if let cached = cached(media) { return cached }
         guard let url = media.url else { throw ChatMediaError.unreadable }
         if url.isFileURL { return url }
 
@@ -31,6 +36,7 @@ nonisolated final class ChatMediaCache: Sendable {
             throw APIError.statusCode(status, nil)
         }
 
+        let target = location(id: media.id, name: media.name)
         try FileManager.default.createDirectory(
             at: target.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -41,22 +47,25 @@ nonisolated final class ChatMediaCache: Sendable {
     }
 
     @concurrent
-    func image(for media: BubbleMedia, side: Int) async -> UIImage? {
-        guard let url = try? await file(for: media),
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+    func image(for media: BubbleMedia, side: Int) async throws -> UIImage {
+        let url = try await file(for: media)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = ChatMediaPreparer.downsampled(source, to: side)
-        else { return nil }
+        else { throw ChatMediaError.unreadable }
         return UIImage(cgImage: image)
     }
 
     @concurrent
-    func poster(for media: BubbleMedia, side: Int) async -> UIImage? {
-        guard let url = media.url else { return nil }
+    func poster(for media: BubbleMedia, side: Int) async throws -> UIImage {
+        guard let url = playback(for: media) else { throw ChatMediaError.unreadable }
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: side, height: side)
-        guard let frame = try? await generator.image(at: .zero).image else { return nil }
-        return UIImage(cgImage: frame)
+        return UIImage(cgImage: try await generator.image(at: .zero).image)
+    }
+
+    func playback(for media: BubbleMedia) -> URL? {
+        cached(media) ?? media.url
     }
 
     func store(_ file: URL, id: String, name: String) {
@@ -72,6 +81,11 @@ nonisolated final class ChatMediaCache: Sendable {
         if (try? FileManager.default.moveItem(at: file, to: target)) == nil {
             try? FileManager.default.removeItem(at: file)
         }
+    }
+
+    private func cached(_ media: BubbleMedia) -> URL? {
+        let target = location(id: media.id, name: media.name)
+        return FileManager.default.fileExists(atPath: target.path()) ? target : nil
     }
 
     private func location(id: String, name: String) -> URL {

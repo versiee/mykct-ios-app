@@ -12,8 +12,9 @@ struct MediaViewer: View {
     @Environment(\.dismiss) private var dismiss
 
     let media: BubbleMedia
+    let load: MediaLoad
+    let playback: URL?
 
-    @State private var image: UIImage?
     @State private var player: AVPlayer?
 
     var body: some View {
@@ -24,10 +25,13 @@ struct MediaViewer: View {
             if let player {
                 VideoPlayer(player: player)
                     .ignoresSafeArea(edges: .bottom)
-            } else if let image {
+            } else if let image = load.image {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
+            } else if load.isFailed {
+                ScreenFailure(message: "Не удалось загрузить фото") { load.retry(media) }
+                    .padding(.horizontal, Metrics.screenPadding)
             } else {
                 Swirl()
                     .frame(width: 44, height: 44)
@@ -49,14 +53,17 @@ struct MediaViewer: View {
             .accessibilityLabel("Закрыть")
         }
         .task {
-            if media.kind == .video, let url = media.url {
-                let player = AVPlayer(url: url)
+            if media.kind == .video, let playback {
+                let player = AVPlayer(url: playback)
                 self.player = player
                 player.play()
             } else {
-                image = await ChatMediaCache.shared.image(for: media, side: 2560)
+                load.start(media)
             }
         }
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            player?.pause()
+            load.stop()
+        }
     }
 }

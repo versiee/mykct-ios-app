@@ -21,8 +21,6 @@ struct ChatScreen: View {
     @State private var isPickingMedia = false
     @State private var isPickingFile = false
     @State private var picked: [PhotosPickerItem] = []
-    @State private var viewer: BubbleMedia?
-    @State private var document: URL?
     @State private var isMembersPresented = false
 
     private var state: ChatState { viewModel.state }
@@ -80,10 +78,14 @@ struct ChatScreen: View {
                 guard case .success(let urls) = result else { return }
                 urls.forEach { viewModel.attach(.file($0)) }
             }
-            .fullScreenCover(item: $viewer) { media in
-                MediaViewer(media: media)
+            .fullScreenCover(item: $viewModel.viewer) { media in
+                MediaViewer(
+                    media: media,
+                    load: viewModel.preview(media, side: 2560),
+                    playback: viewModel.playback(for: media)
+                )
             }
-            .quickLookPreview($document)
+            .quickLookPreview($viewModel.document)
             .alert("Не получилось", isPresented: isNoticePresented) {
                 Button("Понятно", role: .cancel) {}
             } message: {
@@ -195,7 +197,8 @@ struct ChatScreen: View {
                 onRetry: { viewModel.retry(bubble.clientID) },
                 onDiscard: { viewModel.discard(bubble.clientID) },
                 onDelete: { if let seq = bubble.seq { viewModel.delete(seq) } },
-                onOpen: open
+                onOpen: viewModel.open,
+                preview: { viewModel.preview($0, side: 720) }
             )
             .padding(.top, bubble.isFirst ? 6 : 2)
         }
@@ -243,7 +246,8 @@ struct ChatScreen: View {
                 canAttach: viewModel.canAttach,
                 onPickMedia: { isPickingMedia = true },
                 onPickFile: { isPickingFile = true },
-                onRemove: viewModel.removeDraft
+                onRemove: viewModel.removeDraft,
+                preview: { viewModel.preview($0, side: 192) }
             ) {
                 viewModel.send()
                 withAnimation(.snappy) { position.scrollTo(edge: .bottom) }
@@ -258,20 +262,6 @@ struct ChatScreen: View {
                 .glassSurface(Capsule())
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
-        }
-    }
-
-    private func open(_ media: BubbleMedia) {
-        guard media.kind == .file else {
-            viewer = media
-            return
-        }
-        Task {
-            do {
-                document = try await ChatMediaCache.shared.file(for: media)
-            } catch {
-                viewModel.report(ErrorText.message(for: error) ?? "Не удалось открыть файл")
-            }
         }
     }
 

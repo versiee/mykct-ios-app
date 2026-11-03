@@ -18,6 +18,7 @@ struct ChatComposer: View {
     let onPickMedia: () -> Void
     let onPickFile: () -> Void
     let onRemove: (UUID) -> Void
+    let preview: (BubbleMedia) -> MediaLoad
     let onSend: () -> Void
 
     private var canSend: Bool {
@@ -27,7 +28,7 @@ struct ChatComposer: View {
     var body: some View {
         VStack(spacing: 8) {
             if !drafts.isEmpty || isPreparing {
-                AttachmentTray(drafts: drafts, isPreparing: isPreparing, onRemove: onRemove)
+                AttachmentTray(drafts: drafts, isPreparing: isPreparing, onRemove: onRemove, preview: preview)
             }
 
             HStack(alignment: .bottom, spacing: 8) {

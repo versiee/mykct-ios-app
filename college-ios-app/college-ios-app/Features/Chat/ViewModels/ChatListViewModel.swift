@@ -13,14 +13,19 @@ final class ChatListViewModel {
     var path: [Chat.ID] = []
 
     private let repository: ChatRepositoryProtocol
+    private let mediaCache: ChatMediaCacheProtocol
 
     @ObservationIgnored private var conversations: [Chat.ID: ChatViewModel] = [:]
     private var loadTask: Task<Void, Never>?
     private var eventsTask: Task<Void, Never>?
     private var isActive = true
 
-    init(repository: ChatRepositoryProtocol = AppDependencies.chatRepository) {
+    init(
+        repository: ChatRepositoryProtocol = AppDependencies.chatRepository,
+        mediaCache: ChatMediaCacheProtocol = AppDependencies.chatMediaCache
+    ) {
         self.repository = repository
+        self.mediaCache = mediaCache
     }
 
     // MARK: - Intents
@@ -79,7 +84,8 @@ final class ChatListViewModel {
             chat: state.chats.first { $0.id == id } ?? .placeholder(id: id),
             userID: state.user?.id ?? "",
             isAdmin: state.user?.isAdmin == true,
-            repository: repository
+            repository: repository,
+            mediaCache: mediaCache
         ) { [weak self] event in
             self?.apply(event)
         } onVisibility: { [weak self] isVisible in

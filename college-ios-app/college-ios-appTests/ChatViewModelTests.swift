@@ -4,7 +4,9 @@
 //
 
 import Foundation
+import Synchronization
 import Testing
+import UIKit
 @testable import college_ios_app
 
 private let me = ChatSender(id: "me", name: "Я")
@@ -26,6 +28,38 @@ private actor Gate {
         isOpen = true
         waiters.forEach { $0.resume() }
         waiters = []
+    }
+}
+
+private nonisolated final class FakeMediaCache: ChatMediaCacheProtocol {
+    private let failures: Mutex<Int>
+
+    init(failures: Int = 0) {
+        self.failures = Mutex(failures)
+    }
+
+    func file(for media: BubbleMedia) async throws -> URL {
+        guard let url = media.url else { throw ChatMediaError.unreadable }
+        return url
+    }
+
+    func image(for media: BubbleMedia, side: Int) async throws -> UIImage {
+        let fails = failures.withLock { count in
+            defer { count = max(count - 1, 0) }
+            return count > 0
+        }
+        if fails { throw ChatMediaError.unreadable }
+        return UIImage()
+    }
+
+    func poster(for media: BubbleMedia, side: Int) async throws -> UIImage {
+        try await image(for: media, side: side)
+    }
+
+    func playback(for media: BubbleMedia) -> URL? { media.url }
+
+    func store(_ file: URL, id: String, name: String) {
+        try? FileManager.default.removeItem(at: file)
     }
 }
 
@@ -143,7 +177,13 @@ private let chat = Chat(id: "c1", kind: .group, title: "ИТ24-11", lastSeq: 3, 
 
 @MainActor
 private func model(_ repository: FakeChatRepository, isAdmin: Bool = false) async -> ChatViewModel {
-    let viewModel = ChatViewModel(chat: chat, userID: me.id, isAdmin: isAdmin, repository: repository)
+    let viewModel = ChatViewModel(
+        chat: chat,
+        userID: me.id,
+        isAdmin: isAdmin,
+        repository: repository,
+        mediaCache: FakeMediaCache()
+    )
     viewModel.appear()
     await eventually { viewModel.state.isLoaded }
     return viewModel
@@ -491,6 +531,31 @@ struct ChatViewModelTests {
         try await Task.sleep(for: .milliseconds(900))
 
         #expect(await repository.readMarks == [2, 3])
+    }
+
+    @Test("Превью: ошибка видна, повтор загружает заново")
+    func previewRetry() async throws {
+        let viewModel = ChatViewModel(
+            chat: chat,
+            userID: me.id,
+            isAdmin: false,
+            repository: FakeChatRepository(),
+            mediaCache: FakeMediaCache(failures: 1)
+        )
+        let media = BubbleMedia(attachment: ChatAttachment(
+            id: "a1", kind: .image, mime: "image/jpeg", name: "a.jpg", size: 1, width: nil, height: nil,
+            durationMs: nil, thumb: nil, url: URL(string: "https://media.test/a1.jpg"), urlExpiresAt: nil
+        ))
+        let load = viewModel.preview(media, side: 720)
+        #expect(viewModel.preview(media, side: 720) === load)
+
+        load.start(media)
+        await eventually { load.isFailed }
+        #expect(load.image == nil)
+
+        load.retry(media)
+        await eventually { load.image != nil }
+        #expect(!load.isFailed)
     }
 
     @Test("Не админ ничего не удаляет")

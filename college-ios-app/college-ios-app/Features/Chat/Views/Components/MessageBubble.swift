@@ -19,6 +19,7 @@ struct MessageBubble: View {
     let onDiscard: () -> Void
     let onDelete: () -> Void
     let onOpen: (BubbleMedia) -> Void
+    let preview: (BubbleMedia) -> MediaLoad
 
     private var shape: BubbleShape {
         BubbleShape(isOwn: bubble.isOwn, isFirst: bubble.isFirst, hasTail: bubble.hasTail)
@@ -86,9 +87,10 @@ struct MessageBubble: View {
         switch media.kind {
         case .image, .video:
             Button {
-                onOpen(media)
+                let load = preview(media)
+                if load.isFailed { load.retry(media) } else { onOpen(media) }
             } label: {
-                MediaPreview(media: media, side: 720)
+                MediaPreview(media: media, load: preview(media))
                     .frame(width: mediaWidth, height: mediaHeight(media))
                     .clipShape(RoundedRectangle(cornerRadius: mediaRadius, style: .continuous))
                     .overlay {

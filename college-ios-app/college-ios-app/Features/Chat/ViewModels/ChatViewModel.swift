@@ -22,9 +22,12 @@ final class ChatViewModel {
             if draft.count > maxLength { draft = String(draft.prefix(maxLength)) }
         }
     }
+    var viewer: BubbleMedia?
+    var document: URL?
 
     private let userID: String
     private let repository: ChatRepositoryProtocol
+    private let mediaCache: ChatMediaCacheProtocol
     private let onEvent: (ChatEvent) -> Void
     private let onVisibility: (Bool) -> Void
 
@@ -35,12 +38,14 @@ final class ChatViewModel {
     private var readTask: Task<Void, Never>?
     private var readSeq = 0
     private var isAtBottom = true
+    @ObservationIgnored private var loads: [String: MediaLoad] = [:]
 
     init(
         chat: Chat,
         userID: String,
         isAdmin: Bool,
         repository: ChatRepositoryProtocol = AppDependencies.chatRepository,
+        mediaCache: ChatMediaCacheProtocol = AppDependencies.chatMediaCache,
         onEvent: @escaping (ChatEvent) -> Void = { _ in },
         onVisibility: @escaping (Bool) -> Void = { _ in }
     ) {
@@ -48,6 +53,7 @@ final class ChatViewModel {
         self.isAdmin = isAdmin
         self.userID = userID
         self.repository = repository
+        self.mediaCache = mediaCache
         self.onEvent = onEvent
         self.onVisibility = onVisibility
         state = ChatState(chat: chat)
@@ -222,8 +228,31 @@ final class ChatViewModel {
         state.notice = nil
     }
 
-    func report(_ notice: String) {
-        state.notice = notice
+    func preview(_ media: BubbleMedia, side: Int) -> MediaLoad {
+        let key = "\(media.id)@\(side)"
+        if let load = loads[key] { return load }
+        let load = MediaLoad(cache: mediaCache, side: side)
+        loads[key] = load
+        return load
+    }
+
+    func playback(for media: BubbleMedia) -> URL? {
+        mediaCache.playback(for: media)
+    }
+
+    func open(_ media: BubbleMedia) {
+        guard media.kind == .file else {
+            viewer = media
+            return
+        }
+        Task {
+            do {
+                document = try await mediaCache.file(for: media)
+            } catch {
+                guard !ErrorText.isCancellation(error) else { return }
+                state.notice = ErrorText.message(for: error) ?? "Не удалось открыть файл"
+            }
+        }
     }
 
     func receive(_ event: ChatEvent) {
@@ -388,7 +417,7 @@ final class ChatViewModel {
 
     private func keep(_ attachments: [AttachmentDraft], as ids: [String]) {
         for (attachment, id) in zip(attachments, ids) {
-            ChatMediaCache.shared.store(attachment.fileURL, id: id, name: attachment.name)
+            mediaCache.store(attachment.fileURL, id: id, name: attachment.name)
         }
     }
 

@@ -10,13 +10,11 @@ struct MediaPreview: View {
     @Environment(\.colors) private var colors
 
     let media: BubbleMedia
-    let side: Int
-
-    @State private var image: UIImage?
+    let load: MediaLoad
 
     var body: some View {
         ZStack {
-            if let image {
+            if let image = load.image {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -28,13 +26,18 @@ struct MediaPreview: View {
             } else {
                 colors.surfaceVariant
             }
+
+            if load.isFailed {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(colors.onSurface)
+                    .frame(width: 44, height: 44)
+                    .glassSurface(Circle())
+                    .accessibilityLabel("Загрузить снова")
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .task(id: media.id) {
-            image = media.kind == .video
-                ? await ChatMediaCache.shared.poster(for: media, side: side)
-                : await ChatMediaCache.shared.image(for: media, side: side)
-        }
+        .task(id: media.url) { load.start(media) }
     }
 }

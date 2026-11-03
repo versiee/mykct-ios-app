@@ -75,6 +75,8 @@ enum AppDependencies {
 #endif
     }()
 
+    static let chatMediaCache: ChatMediaCacheProtocol = ChatMediaCache()
+
     static let chatRepository: ChatRepositoryProtocol = {
         let live = ChatRepository(
             api: ChatAPI(client: authenticatedClient),
