@@ -433,7 +433,11 @@ final class ChatViewModel {
                 content: pending.content,
                 attachmentIDs: ids
             )
-            keep(pending.attachments, as: ids)
+            if message.isDeleted {
+                pending.attachments.forEach(remove)
+            } else {
+                keep(pending.attachments, as: ids)
+            }
             state.pending.removeAll { $0.clientID == clientID }
             insert(message)
             onEvent(.message(message))

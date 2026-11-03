@@ -96,6 +96,7 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
     private let olderGate: Gate?
     private let formLifetime: TimeInterval
     private let uploadDelay: Duration
+    private let sendsTombstone: Bool
     private var seq = 100
 
     init(
@@ -108,7 +109,8 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
         readFailure: Error? = nil,
         olderGate: Gate? = nil,
         formLifetime: TimeInterval = 900,
-        uploadDelay: Duration = .zero
+        uploadDelay: Duration = .zero,
+        sendsTombstone: Bool = false
     ) {
         self.latest = latest
         self.older = older
@@ -120,6 +122,7 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
         self.olderGate = olderGate
         self.formLifetime = formLifetime
         self.uploadDelay = uploadDelay
+        self.sendsTombstone = sendsTombstone
     }
 
     func setLatest(_ page: ChatPage) {
@@ -146,6 +149,7 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
         sentAttachmentIDs.append(attachmentIDs)
         if !sendFailures.isEmpty { throw sendFailures.removeFirst() }
         seq += 1
+        if sendsTombstone { return .tombstone(chatID: chatID, seq: seq) }
         return ChatMessage(chatID: chatID, seq: seq, clientID: clientID, sender: me, content: content, createdAt: .now)
     }
 
@@ -331,6 +335,22 @@ struct ChatViewModelTests {
 
         #expect(viewModel.state.pending.isEmpty)
         #expect(viewModel.state.messages.map(\.clientID) == [clientID])
+    }
+
+    @Test("Повтор удалённого сообщения: ответ-надгробие снимает pending и ничего не показывает")
+    func sendReturnsTombstone() async throws {
+        let viewModel = await model(FakeChatRepository(sendsTombstone: true))
+
+        viewModel.attach(.file(try scratchFile("pdf")))
+        await eventually { viewModel.state.drafts.count == 1 }
+        let file = try #require(viewModel.state.drafts.first?.fileURL)
+        viewModel.draft = "удалят"
+        viewModel.send()
+        await eventually { viewModel.state.pending.isEmpty }
+
+        #expect(viewModel.state.messages.map(\.isDeleted) == [true])
+        #expect(viewModel.items.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path()))
     }
 
     @Test("История вверх идёт от минимального seq, даже если это надгробие")
