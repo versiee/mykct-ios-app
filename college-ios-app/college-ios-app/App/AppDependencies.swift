@@ -82,8 +82,9 @@ enum AppDependencies {
             api: ChatAPI(client: authenticatedClient),
             stream: ChatEventStream(
                 url: AppEnvironment.scheduleBaseURL.appending(path: "api/mykct/v1/chats/stream"),
-                authService: authService
-            )
+                tokens: authService
+            ),
+            uploader: ChatMediaUploader()
         )
 #if DEBUG
         let session = authSession

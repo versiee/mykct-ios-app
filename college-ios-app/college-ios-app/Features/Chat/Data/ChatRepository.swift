@@ -20,10 +20,10 @@ nonisolated protocol ChatRepositoryProtocol: Sendable {
 nonisolated final class ChatRepository: ChatRepositoryProtocol {
 
     private let api: ChatAPIProtocol
-    private let stream: ChatEventStream
-    private let uploader: ChatMediaUploader
+    private let stream: ChatEventStreamProtocol
+    private let uploader: ChatMediaUploaderProtocol
 
-    init(api: ChatAPIProtocol, stream: ChatEventStream, uploader: ChatMediaUploader = ChatMediaUploader()) {
+    init(api: ChatAPIProtocol, stream: ChatEventStreamProtocol, uploader: ChatMediaUploaderProtocol) {
         self.api = api
         self.stream = stream
         self.uploader = uploader

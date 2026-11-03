@@ -12,6 +12,7 @@ import UIKit
 private actor FakeListRepository: ChatRepositoryProtocol {
     nonisolated let stream: AsyncThrowingStream<ChatEvent, Error>
     nonisolated let feed: AsyncThrowingStream<ChatEvent, Error>.Continuation
+    nonisolated let subscriptions = Mutex(0)
     private let rooms: [Chat]
 
     init(rooms: [Chat]) {
@@ -41,7 +42,10 @@ private actor FakeListRepository: ChatRepositoryProtocol {
 
     func delete(chatID: String, seq: Int) async throws {}
 
-    nonisolated func events() -> AsyncThrowingStream<ChatEvent, Error> { stream }
+    nonisolated func events() -> AsyncThrowingStream<ChatEvent, Error> {
+        subscriptions.withLock { $0 += 1 }
+        return stream
+    }
 }
 
 private nonisolated final class FakeMediaCache: ChatMediaCacheProtocol {
@@ -137,6 +141,22 @@ struct ChatListViewModelTests {
         await eventually { cache.wipes.withLock { $0 } == 2 }
         #expect(cache.wipes.withLock { $0 } == 2)
         #expect(viewModel.state.chats.isEmpty)
+    }
+
+    @Test("FEATURE_DISABLED останавливает переподключение, обычный обрыв - нет")
+    func reconnectLoop() async throws {
+        let (disabled, disabledFeed) = await loaded(as: user("me"))
+        await eventually { disabledFeed.subscriptions.withLock { $0 } == 1 }
+        disabledFeed.feed.finish(throwing: APIError.api(code: "FEATURE_DISABLED", message: "Выключено", status: 503))
+
+        let (closed, closedFeed) = await loaded(as: user("me"))
+        await eventually { closedFeed.subscriptions.withLock { $0 } == 1 }
+        closedFeed.feed.finish()
+
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(disabledFeed.subscriptions.withLock { $0 } == 1)
+        #expect(closedFeed.subscriptions.withLock { $0 } >= 2)
+        _ = (disabled, closed)
     }
 
     @Test("Своё сообщение и сообщения у админа не копят непрочитанные")

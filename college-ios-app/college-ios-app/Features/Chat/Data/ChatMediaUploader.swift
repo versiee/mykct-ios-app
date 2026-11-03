@@ -31,7 +31,11 @@ nonisolated enum MultipartForm {
     }
 }
 
-nonisolated final class ChatMediaUploader: Sendable {
+nonisolated protocol ChatMediaUploaderProtocol: Sendable {
+    func upload(_ form: UploadForm, file: URL) async throws
+}
+
+nonisolated final class ChatMediaUploader: ChatMediaUploaderProtocol {
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral

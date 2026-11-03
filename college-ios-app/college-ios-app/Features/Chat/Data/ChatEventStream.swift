@@ -5,21 +5,20 @@
 
 import Foundation
 
-nonisolated final class ChatEventStream: Sendable {
+nonisolated protocol ChatEventStreamProtocol: Sendable {
+    func events() -> AsyncThrowingStream<ChatEvent, Error>
+}
 
-    private static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = NetworkingStack.requestTimeout
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: configuration)
-    }()
+nonisolated final class ChatEventStream: ChatEventStreamProtocol {
 
     private let url: URL
-    private let authService: AuthService
+    private let tokens: AccessTokenProviding
+    private let session: URLSession
 
-    init(url: URL, authService: AuthService) {
+    init(url: URL, tokens: AccessTokenProviding, session: URLSession = makeSession()) {
         self.url = url
-        self.authService = authService
+        self.tokens = tokens
+        self.session = session
     }
 
     func events() -> AsyncThrowingStream<ChatEvent, Error> {
@@ -38,6 +37,14 @@ nonisolated final class ChatEventStream: Sendable {
         }
     }
 
+    static func makeSession(protocols: [AnyClass] = []) -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = NetworkingStack.requestTimeout
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.protocolClasses = protocols + (configuration.protocolClasses ?? [])
+        return URLSession(configuration: configuration)
+    }
+
     private func read(into continuation: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws {
         var parser = EventStreamParser()
         for try await byte in try await open() {
@@ -51,12 +58,12 @@ nonisolated final class ChatEventStream: Sendable {
     private func open() async throws -> URLSession.AsyncBytes {
         var forceRefresh = false
         while true {
-            let token = try await authService.validAccessToken(forceRefresh: forceRefresh)
+            let token = try await tokens.validAccessToken(forceRefresh: forceRefresh)
             var request = URLRequest(url: url)
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
 
-            let (bytes, response) = try await Self.session.bytes(for: request)
+            let (bytes, response) = try await session.bytes(for: request)
             guard let http = response as? HTTPURLResponse else {
                 throw APIError.url(URLError(.badServerResponse))
             }
