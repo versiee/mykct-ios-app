@@ -8,9 +8,13 @@ import Foundation
 import ImageIO
 import Synchronization
 import UIKit
+import UniformTypeIdentifiers
 
 private nonisolated let memoryLimit = 64 * 1024 * 1024
 private nonisolated let diskLimit = 300 * 1024 * 1024
+private nonisolated let decodableTypes: Set<String> = Set(
+    [UTType.jpeg, .png, .heic, .heif, .webP, .gif].map(\.identifier)
+)
 
 nonisolated protocol ChatMediaCacheProtocol: Sendable {
     func file(for media: BubbleMedia) async throws -> URL
@@ -182,6 +186,8 @@ nonisolated final class ChatMediaCache: ChatMediaCacheProtocol {
 
     private func decoded(_ url: URL, side: Int) throws -> UIImage {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let type = CGImageSourceGetType(source) as String?,
+              decodableTypes.contains(type),
               let image = ChatMediaPreparer.downsampled(source, to: side)
         else { throw ChatMediaError.unreadable }
         return UIImage(cgImage: image)

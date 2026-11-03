@@ -61,6 +61,19 @@ struct ChatParsingTests {
         #expect(attachment.urlExpiresAt == Date(timeIntervalSince1970: 1_793_644_496))
     }
 
+    @Test("Превью вложения принимается только как JPEG")
+    func thumbMustBeJPEG() throws {
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A]).base64EncodedString()
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00]).base64EncodedString()
+        func thumb(_ value: String) throws -> Data? {
+            let dto = try decode(ChatAttachmentDTO.self, #"{"id": "a1", "kind": "image", "thumb": "\#(value)"}"#)
+            return ChatParsing.attachment(from: dto)?.thumb
+        }
+
+        #expect(try thumb(png) == nil)
+        #expect(try thumb(jpeg) == Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00]))
+    }
+
     @Test("Надгробие без остальных полей")
     func tombstone() throws {
         let dto = try decode(ChatMessageDTO.self, #"{"chat_id": "c1", "seq": 40, "deleted": true}"#)

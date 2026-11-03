@@ -223,6 +223,26 @@ struct ChatMediaTests {
         #expect(!FileManager.default.fileExists(atPath: folder.path()))
     }
 
+    @Test("Чужой файл декодируется, только если по содержимому это разрешённая картинка")
+    func decodesOnlyAllowedTypes() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tiff = folder.appending(path: "photo.jpg")
+        let destination = try #require(CGImageDestinationCreateWithURL(tiff as CFURL, UTType.tiff.identifier as CFString, 1, nil))
+        let source = try #require(CGImageSourceCreateWithData(try photo(width: 8, height: 8) as CFData, nil))
+        CGImageDestinationAddImageFromSource(destination, source, 0, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        let media = BubbleMedia(attachment: ChatAttachment(
+            id: "t1", kind: .image, mime: "image/jpeg", name: "photo.jpg", size: 1, width: nil, height: nil,
+            durationMs: nil, thumb: nil, url: tiff, urlExpiresAt: nil
+        ))
+
+        await #expect(throws: ChatMediaError.unreadable) {
+            try await ChatMediaCache(directory: folder).image(for: media, side: 8)
+        }
+    }
+
     @Test("Декодированное фото второй раз берётся из памяти")
     func decodedImageIsCached() async throws {
         let draft = try ChatMediaPreparer.image(try photo(width: 800, height: 600))

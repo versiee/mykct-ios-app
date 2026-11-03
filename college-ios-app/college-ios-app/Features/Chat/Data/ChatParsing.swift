@@ -7,6 +7,8 @@ import Foundation
 
 nonisolated enum ChatParsing {
 
+    private static let jpegSignature: [UInt8] = [0xFF, 0xD8, 0xFF]
+
     static func chats(from dto: ChatListDTO) -> [Chat] {
         dto.chats.compactMap(chat(from:))
     }
@@ -59,7 +61,9 @@ nonisolated enum ChatParsing {
             width: dto.width,
             height: dto.height,
             durationMs: dto.durationMs,
-            thumb: dto.thumb.flatMap { Data(base64Encoded: $0) },
+            thumb: dto.thumb
+                .flatMap { Data(base64Encoded: $0) }
+                .flatMap { $0.starts(with: jpegSignature) ? $0 : nil },
             url: URL(string: dto.url),
             urlExpiresAt: ScheduleParsing.timestamp(from: dto.urlExpiresAt)
         )
