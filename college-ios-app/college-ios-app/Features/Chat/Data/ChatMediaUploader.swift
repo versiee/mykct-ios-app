@@ -7,16 +7,27 @@ import Foundation
 
 nonisolated enum MultipartForm {
 
-    static func body(fields: [String: String], file: Data, boundary: String) -> Data {
-        var body = Data()
+    static func write(fields: [String: String], file: URL, boundary: String, to output: URL) throws {
+        var head = Data()
         for (name, value) in fields.sorted(by: { $0.key < $1.key }) {
-            body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n")
+            head.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n")
         }
-        body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file\"\r\n")
-        body.append("Content-Type: \(fields["Content-Type"] ?? "application/octet-stream")\r\n\r\n")
-        body.append(file)
-        body.append("\r\n--\(boundary)--\r\n")
-        return body
+        head.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file\"\r\n")
+        head.append("Content-Type: \(fields["Content-Type"] ?? "application/octet-stream")\r\n\r\n")
+
+        guard FileManager.default.createFile(atPath: output.path(), contents: head) else {
+            throw ChatMediaError.unreadable
+        }
+        let writer = try FileHandle(forWritingTo: output)
+        defer { try? writer.close() }
+        try writer.seekToEnd()
+
+        let reader = try FileHandle(forReadingFrom: file)
+        defer { try? reader.close() }
+        while let chunk = try reader.read(upToCount: 1 << 20), !chunk.isEmpty {
+            try writer.write(contentsOf: chunk)
+        }
+        try writer.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
     }
 }
 
@@ -28,14 +39,17 @@ nonisolated final class ChatMediaUploader: Sendable {
         return URLSession(configuration: configuration)
     }()
 
+    @concurrent
     func upload(_ form: UploadForm, file: URL) async throws {
         let boundary = "mykct-\(UUID().uuidString)"
         var request = URLRequest(url: form.url)
         request.httpMethod = "POST"
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
 
-        let body = MultipartForm.body(fields: form.fields, file: try Data(contentsOf: file), boundary: boundary)
-        let (data, response) = try await Self.session.upload(for: request, from: body)
+        let body = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).multipart")
+        defer { try? FileManager.default.removeItem(at: body) }
+        try MultipartForm.write(fields: form.fields, file: file, boundary: boundary, to: body)
+        let (data, response) = try await Self.session.upload(for: request, fromFile: body)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
             throw APIError.statusCode(status, data)

@@ -126,10 +126,17 @@ private func movie(location: String) async throws -> URL {
 struct ChatMediaTests {
 
     @Test("Поля формы как есть, файл последним")
-    func multipart() {
+    func multipart() throws {
         let fields = ["key": "upload/a+b/c==", "policy": "eyJ+/=", "Content-Type": "image/jpeg"]
-        let body = MultipartForm.body(fields: fields, file: Data("JPEG".utf8), boundary: "XX")
-        let text = String(decoding: body, as: UTF8.self)
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "photo.jpg")
+        let body = folder.appending(path: "body")
+        try Data("JPEG".utf8).write(to: file)
+
+        try MultipartForm.write(fields: fields, file: file, boundary: "XX", to: body)
+        let text = String(decoding: try Data(contentsOf: body), as: UTF8.self)
 
         #expect(text.contains("name=\"key\"\r\n\r\nupload/a+b/c==\r\n"))
         #expect(text.contains("name=\"policy\"\r\n\r\neyJ+/=\r\n"))
