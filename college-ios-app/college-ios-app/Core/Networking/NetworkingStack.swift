@@ -16,6 +16,7 @@ public nonisolated enum NetworkingStack {
     public static let session: Session = {
         let configuration = URLSessionConfiguration.af.default
         configuration.timeoutIntervalForRequest = requestTimeout
+        configuration.urlCache = nil
         return Session(configuration: configuration, eventMonitors: [AFLogger()])
     }()
 }

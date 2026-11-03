@@ -12,6 +12,7 @@ nonisolated final class ChatMediaCache: Sendable {
 
     static let shared = ChatMediaCache()
 
+    private let session = URLSession(configuration: .ephemeral)
     private let directory = FileManager.default
         .urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appending(path: "chat-media", directoryHint: .isDirectory)
@@ -24,7 +25,7 @@ nonisolated final class ChatMediaCache: Sendable {
         let target = location(id: media.id, name: media.name)
         if FileManager.default.fileExists(atPath: target.path()) { return target }
 
-        let (temporary, response) = try await URLSession.shared.download(from: url)
+        let (temporary, response) = try await session.download(from: url)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else { throw APIError.statusCode(status, nil) }
 

@@ -17,6 +17,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, MXMetricManagerSubscriber {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil
     ) -> Bool {
         FirebaseApp.configure()
+        URLCache.shared.removeAllCachedResponses()
 
         UNUserNotificationCenter.current().delegate = self
         Messaging.messaging().delegate = self

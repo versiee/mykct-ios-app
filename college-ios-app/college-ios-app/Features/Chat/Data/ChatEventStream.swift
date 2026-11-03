@@ -8,7 +8,7 @@ import Foundation
 nonisolated final class ChatEventStream: Sendable {
 
     private static let session: URLSession = {
-        let configuration = URLSessionConfiguration.default
+        let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = NetworkingStack.requestTimeout
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: configuration)
