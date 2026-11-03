@@ -105,9 +105,13 @@ struct MainTabView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: chatListViewModel.resume()
-            case .background: chatListViewModel.suspend()
-            default: break
+            case .active:
+                chatListViewModel.resume()
+                if let chatID = chatListViewModel.visibleChatID { pushService.clearDelivered(chatID: chatID) }
+            case .background:
+                chatListViewModel.suspend()
+            default:
+                break
             }
         }
         .onChange(of: pushService.pendingRoute, initial: true) { _, pending in
@@ -147,6 +151,7 @@ struct MainTabView: View {
             dismissOverlays()
             selectedTab = .chat
             chatListViewModel.open(chatID, title: title)
+            pushService.clearDelivered(chatID: chatID)
         }
         pushService.consumeRoute()
     }
