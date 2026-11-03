@@ -7,6 +7,7 @@ import Foundation
 
 private let maxLength = 4096
 private let maxAttachments = 10
+private let readDebounce: Duration = .milliseconds(600)
 
 @Observable
 final class ChatViewModel {
@@ -259,14 +260,27 @@ final class ChatViewModel {
         else { return }
 
         readTask = Task {
-            try? await Task.sleep(for: .milliseconds(600))
-            let seq = state.messages.last?.seq ?? 0
-            if isVisible, seq > readSeq, (try? await repository.markRead(chatID: chatID, seq: seq)) != nil {
-                readSeq = seq
-                onEvent(.read(chatID: chatID, seq: seq))
+            var delay = readDebounce
+            var failures = 0
+            while true {
+                try? await Task.sleep(for: delay)
+                let seq = state.messages.last?.seq ?? 0
+                guard isVisible, isAtBottom, seq > readSeq else { break }
+                do {
+                    try await repository.markRead(chatID: chatID, seq: seq)
+                    readSeq = seq
+                    failures = 0
+                    delay = readDebounce
+                    onEvent(.read(chatID: chatID, seq: seq))
+                } catch {
+                    guard ErrorText.isRetryable(error) else { break }
+                    failures += 1
+                    var retryAfter: TimeInterval?
+                    if case APIError.rateLimited(_, let seconds) = error { retryAfter = seconds }
+                    delay = ChatBackoff.delay(failures: failures, retryAfter: retryAfter)
+                }
             }
             readTask = nil
-            if isVisible, (state.messages.last?.seq ?? 0) > readSeq { markRead() }
         }
     }
 

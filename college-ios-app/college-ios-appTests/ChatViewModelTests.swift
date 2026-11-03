@@ -26,6 +26,7 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
     private var newer: ChatPage
     private var sendFailures: [Error]
     private let deleteFailure: Error?
+    private let readFailure: Error?
     private var seq = 100
 
     init(
@@ -33,13 +34,15 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
         older: ChatPage = ChatPage(messages: [], hasMore: false),
         newer: ChatPage = ChatPage(messages: [], hasMore: false),
         sendFailures: [Error] = [],
-        deleteFailure: Error? = nil
+        deleteFailure: Error? = nil,
+        readFailure: Error? = nil
     ) {
         self.latest = latest
         self.older = older
         self.newer = newer
         self.sendFailures = sendFailures
         self.deleteFailure = deleteFailure
+        self.readFailure = readFailure
     }
 
     func chats() async throws -> [Chat] { [] }
@@ -72,6 +75,7 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
 
     func markRead(chatID: String, seq: Int) async throws {
         readMarks.append(seq)
+        if let readFailure { throw readFailure }
     }
 
     func members(chatID: String) async throws -> [ChatMember] {
@@ -302,6 +306,29 @@ struct ChatViewModelTests {
         _ = await model(adminRepository, isAdmin: true)
         try await Task.sleep(for: .milliseconds(900))
         #expect(await adminRepository.readMarks.isEmpty)
+    }
+
+    @Test("Прочтение: 4xx не повторяется до нового сообщения, на 429 ждёт Retry-After")
+    func readBackoff() async throws {
+        let missing = FakeChatRepository(
+            latest: ChatPage(messages: [message(1), message(2)], hasMore: false),
+            readFailure: APIError.api(code: "CHAT_NOT_FOUND", message: "Чат не найден", status: 404)
+        )
+        let viewModel = await model(missing)
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(await missing.readMarks == [2])
+
+        viewModel.receive(.message(message(3)))
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(await missing.readMarks == [2, 3])
+
+        let limited = FakeChatRepository(
+            latest: ChatPage(messages: [message(1)], hasMore: false),
+            readFailure: APIError.rateLimited(message: nil, retryAfter: 30)
+        )
+        _ = await model(limited)
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(await limited.readMarks == [1])
     }
 
     @Test("Повторный вход: отметка уходит, даже если в прошлый раз лента была прокручена вверх")

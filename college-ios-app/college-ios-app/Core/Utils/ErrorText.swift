@@ -22,6 +22,20 @@ nonisolated enum ErrorText {
         }
     }
 
+    static func isRetryable(_ error: Error) -> Bool {
+        guard let apiError = error as? APIError else { return true }
+        switch apiError {
+        case .unauthorized, .forbidden, .notFound, .decodingFailed:
+            return false
+        case .statusCode(let code, _):
+            return !(400..<500).contains(code)
+        case .api(_, _, let status):
+            return !(400..<500).contains(status)
+        default:
+            return true
+        }
+    }
+
     static func isFeatureDisabled(_ error: Error) -> Bool {
         if case let APIError.api(code, _, _) = error { return code == "FEATURE_DISABLED" }
         return false

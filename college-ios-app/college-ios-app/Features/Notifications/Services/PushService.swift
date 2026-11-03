@@ -178,25 +178,11 @@ final class PushService {
             try await api.unregisterDevice(token: sent.token)
             store.save(nil)
         } catch {
-            guard Self.isRetryable(error) else {
+            guard ErrorText.isRetryable(error) else {
                 store.save(nil)
                 return
             }
             CrashlyticsLogger.recordBreadcrumb("Push removal will be retried")
-        }
-    }
-
-    private static func isRetryable(_ error: Error) -> Bool {
-        guard let apiError = error as? APIError else { return true }
-        switch apiError {
-        case .unauthorized, .forbidden, .notFound, .decodingFailed:
-            return false
-        case .statusCode(let code, _):
-            return !(400..<500).contains(code)
-        case .api(_, _, let status):
-            return !(400..<500).contains(status)
-        default:
-            return true
         }
     }
 }
