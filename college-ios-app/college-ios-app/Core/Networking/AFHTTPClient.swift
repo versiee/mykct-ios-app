@@ -202,7 +202,7 @@ public nonisolated final class AFHTTPClient: HTTPClientProtocol {
                 throw APIError.from(
                     statusCode: http.statusCode,
                     data: response.data,
-                    retryAfter: http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+                    retryAfter: APIError.retryAfter(of: http)
                 )
             }
             if let error = response.error {

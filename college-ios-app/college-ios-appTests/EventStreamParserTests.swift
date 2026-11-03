@@ -59,5 +59,6 @@ struct EventStreamParserTests {
         #expect(ChatBackoff.delay(failures: 4) == .seconds(8))
         #expect(ChatBackoff.delay(failures: 10) == .seconds(30))
         #expect(ChatBackoff.delay(failures: 1, retryAfter: 12) == .seconds(12))
+        #expect(ChatBackoff.delay(failures: 1, retryAfter: .infinity) == .seconds(300))
     }
 }

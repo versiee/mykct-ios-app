@@ -144,4 +144,19 @@ struct APIErrorTests {
         #expect(message == "Слишком часто")
         #expect(retryAfter == 7)
     }
+
+    @Test("Retry-After - целые секунды, не больше пяти минут", arguments: [
+        ("7", 7.0), ("100000", 300.0), ("inf", nil), ("1e30", nil), ("-5", nil), ("", nil),
+    ] as [(String, TimeInterval?)])
+    func retryAfterHeader(value: String, expected: TimeInterval?) throws {
+        let url = try #require(URL(string: "https://mykct.test"))
+        let response = try #require(HTTPURLResponse(
+            url: url,
+            statusCode: 429,
+            httpVersion: nil,
+            headerFields: ["Retry-After": value]
+        ))
+
+        #expect(APIError.retryAfter(of: response) == expected)
+    }
 }

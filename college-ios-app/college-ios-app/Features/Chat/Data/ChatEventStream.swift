@@ -70,7 +70,7 @@ nonisolated final class ChatEventStream: Sendable {
             throw APIError.from(
                 statusCode: http.statusCode,
                 data: body,
-                retryAfter: http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+                retryAfter: APIError.retryAfter(of: http)
             )
         }
     }

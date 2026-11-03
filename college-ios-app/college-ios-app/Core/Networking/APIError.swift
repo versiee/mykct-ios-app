@@ -37,6 +37,15 @@ public enum APIError: LocalizedError, Sendable {
     case refreshFailed
     case keychainError(status: OSStatus)
     
+    public static let maxRetryAfter: TimeInterval = 300
+
+    public static func retryAfter(of response: HTTPURLResponse) -> TimeInterval? {
+        guard let seconds = response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init),
+              seconds >= 0
+        else { return nil }
+        return min(TimeInterval(seconds), maxRetryAfter)
+    }
+
     public static func from(
         statusCode: Int,
         data: Data?,
