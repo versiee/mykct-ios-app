@@ -63,8 +63,8 @@ final class ChatViewModel {
 
     func appear() {
         isVisible = true
+        isAtBottom = true
         onVisibility(true)
-        onEvent(.read(chatID: chatID, seq: state.chat.lastSeq))
         load()
     }
 

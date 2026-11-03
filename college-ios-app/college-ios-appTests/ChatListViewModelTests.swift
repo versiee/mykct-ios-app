@@ -120,6 +120,22 @@ struct ChatListViewModelTests {
         #expect(viewModel.state.chats.first { $0.id == "group" }?.unreadCount == 0)
     }
 
+    @Test("Открытие чата гасит его бейдж, даже если сообщения пришли без перезагрузки списка")
+    func openingClearsBadge() async {
+        let (viewModel, repository) = await loaded(as: user("me"))
+        let conversation = viewModel.conversation(for: "group")
+        conversation.appear()
+        conversation.disappear()
+
+        for seq in 6...8 {
+            repository.feed.yield(.message(message(seq, in: "group", from: "i24s0117")))
+        }
+        await eventually { viewModel.state.chats.first { $0.id == "group" }?.unreadCount == 3 }
+
+        conversation.appear()
+        #expect(viewModel.state.chats.first { $0.id == "group" }?.unreadCount == 0)
+    }
+
     @Test("Открытый чат не копит непрочитанные, повтор по seq игнорируется")
     func openChatStaysRead() async {
         let (viewModel, repository) = await loaded(as: user("me"))

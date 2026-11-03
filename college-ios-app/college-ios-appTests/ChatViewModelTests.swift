@@ -304,6 +304,21 @@ struct ChatViewModelTests {
         #expect(await adminRepository.readMarks.isEmpty)
     }
 
+    @Test("Повторный вход: отметка уходит, даже если в прошлый раз лента была прокручена вверх")
+    func readAfterReentry() async throws {
+        let repository = FakeChatRepository(latest: ChatPage(messages: [message(1), message(2)], hasMore: false))
+        let viewModel = await model(repository)
+        try await Task.sleep(for: .milliseconds(900))
+
+        viewModel.setAtBottom(false)
+        viewModel.disappear()
+        viewModel.receive(.message(message(3)))
+        viewModel.appear()
+        try await Task.sleep(for: .milliseconds(900))
+
+        #expect(await repository.readMarks == [2, 3])
+    }
+
     @Test("Не админ ничего не удаляет")
     func studentCannotDelete() async {
         let repository = FakeChatRepository(latest: ChatPage(messages: [message(1)], hasMore: false))

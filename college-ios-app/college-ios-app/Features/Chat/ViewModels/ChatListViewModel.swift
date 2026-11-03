@@ -91,6 +91,9 @@ final class ChatListViewModel {
     private func setVisible(_ chatID: Chat.ID, _ isVisible: Bool) {
         if isVisible {
             visibleChatID = chatID
+            if let index = state.chats.firstIndex(where: { $0.id == chatID }) {
+                state.chats[index].unreadCount = 0
+            }
         } else if visibleChatID == chatID {
             visibleChatID = nil
         }
