@@ -7,6 +7,18 @@ import Foundation
 
 nonisolated enum ChatFormat {
 
+    nonisolated(unsafe) private static let detector = try? NSDataDetector(
+        types: NSTextCheckingResult.CheckingType.link.rawValue
+    )
+
+    static func links(in text: String) -> [(range: Range<String.Index>, url: URL)] {
+        guard let detector else { return [] }
+        return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            guard let url = match.url, let range = Range(match.range, in: text) else { return nil }
+            return (range, url)
+        }
+    }
+
     static func time(_ date: Date) -> String {
         let parts = ScheduleCalendar.calendar.dateComponents([.hour, .minute], from: date)
         return ScheduleFormat.time((parts.hour ?? 0) * 60 + (parts.minute ?? 0))

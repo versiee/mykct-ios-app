@@ -240,6 +240,16 @@ struct ChatMediaTests {
         #expect(try await AVURLAsset(url: draft.fileURL).load(.metadata).isEmpty)
     }
 
+    @Test("Ссылки в тексте находятся, в том числе без схемы")
+    func links() {
+        let text = "Пара в Zoom: https://zoom.us/j/123, методичка на it-college.ru/docs"
+        let links = ChatFormat.links(in: text)
+
+        #expect(links.map(\.url.absoluteString) == ["https://zoom.us/j/123", "http://it-college.ru/docs"])
+        #expect(links.map { String(text[$0.range]) } == ["https://zoom.us/j/123", "it-college.ru/docs"])
+        #expect(ChatFormat.links(in: "Без ссылок, просто текст.").isEmpty)
+    }
+
     @Test("Подпись вложения без текста")
     func snippet() {
         let file = ChatAttachment(

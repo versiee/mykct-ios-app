@@ -70,9 +70,10 @@ struct MessageBubble: View {
             }
 
             if !bubble.content.isEmpty || bubble.media.isEmpty {
-                Text("\(Text(verbatim: bubble.content))\(metaSpacer)")
+                Text("\(Text(linked))\(metaSpacer)")
                     .textStyle(AppType.bodyLarge)
                     .foregroundStyle(primary)
+                    .tint(bubble.isOwn ? colors.onPrimary : colors.accentText)
                     .overlay(alignment: .bottomTrailing) { meta }
             }
         }
@@ -164,6 +165,18 @@ struct MessageBubble: View {
         return min(max(mediaWidth * CGFloat(height) / CGFloat(width), 120), 320)
     }
 
+    private var linked: AttributedString {
+        var text = AttributedString(bubble.content)
+        for link in ChatFormat.links(in: bubble.content) {
+            guard let lower = AttributedString.Index(link.range.lowerBound, within: text),
+                  let upper = AttributedString.Index(link.range.upperBound, within: text)
+            else { continue }
+            text[lower..<upper].link = link.url
+            text[lower..<upper].underlineStyle = .single
+        }
+        return text
+    }
+
     private var metaSpacer: Text {
         let icon = bubble.status == .sent ? "" : "\u{00A0}\u{00A0}\u{00A0}\u{00A0}"
         return Text(verbatim: " \u{00A0}" + ChatFormat.time(bubble.time) + icon)
@@ -194,6 +207,12 @@ struct MessageBubble: View {
         if !bubble.content.isEmpty {
             Button("Скопировать", systemImage: "doc.on.doc") {
                 UIPasteboard.general.string = bubble.content
+            }
+        }
+
+        if let url = ChatFormat.links(in: bubble.content).first?.url {
+            Button("Скопировать ссылку", systemImage: "link") {
+                UIPasteboard.general.url = url
             }
         }
 
