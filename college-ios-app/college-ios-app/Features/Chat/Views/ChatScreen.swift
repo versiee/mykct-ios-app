@@ -22,8 +22,6 @@ struct ChatScreen: View {
     @State private var isPickingFile = false
     @State private var picked: [PhotosPickerItem] = []
     @State private var isMembersPresented = false
-    @State private var isConfirmingDelete = false
-    @State private var deletingSeq: Int?
 
     private var state: ChatState { viewModel.state }
 
@@ -90,16 +88,6 @@ struct ChatScreen: View {
                 )
             }
             .quickLookPreview($viewModel.document)
-            .confirmationDialog(
-                "Удалить сообщение для всех?",
-                isPresented: $isConfirmingDelete,
-                titleVisibility: .visible,
-                presenting: deletingSeq
-            ) { seq in
-                Button("Удалить", role: .destructive) { viewModel.delete(seq) }
-            } message: { _ in
-                Text("Сообщение пропадёт у всех участников, вернуть его нельзя")
-            }
             .alert("Не получилось", isPresented: isNoticePresented) {
                 Button("Понятно", role: .cancel) {}
             } message: {
@@ -210,10 +198,7 @@ struct ChatScreen: View {
                 canDelete: viewModel.isAdmin,
                 onRetry: { viewModel.retry(bubble.clientID) },
                 onDiscard: { viewModel.discard(bubble.clientID) },
-                onDelete: {
-                    deletingSeq = bubble.seq
-                    isConfirmingDelete = bubble.seq != nil
-                },
+                onDelete: { if let seq = bubble.seq { viewModel.delete(seq) } },
                 onOpen: viewModel.open,
                 preview: { viewModel.preview($0, side: 720) },
                 openingID: bubble.media.contains { $0.id == viewModel.openingID } ? viewModel.openingID : nil

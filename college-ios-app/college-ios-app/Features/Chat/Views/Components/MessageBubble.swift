@@ -23,6 +23,8 @@ struct MessageBubble: View {
     let preview: (BubbleMedia) -> MediaLoad
     let openingID: String?
 
+    @State private var isConfirmingDelete = false
+
     private var shape: BubbleShape {
         BubbleShape(isOwn: bubble.isOwn, isFirst: bubble.isFirst, hasTail: bubble.hasTail)
     }
@@ -83,6 +85,15 @@ struct MessageBubble: View {
         .background(fill, in: shape)
         .contentShape(.contextMenuPreview, shape)
         .contextMenu { menu }
+        .confirmationDialog(
+            "Удалить сообщение для всех?",
+            isPresented: $isConfirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Удалить", role: .destructive, action: onDelete)
+        } message: {
+            Text("Сообщение пропадёт у всех участников, вернуть его нельзя")
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenText)
         .accessibilityValue(spokenMeta)
@@ -239,7 +250,7 @@ struct MessageBubble: View {
         } else if bubble.status == .sending {
             Button("Отменить", systemImage: "xmark", role: .destructive, action: onDiscard)
         } else if canDelete, bubble.seq != nil {
-            Button("Удалить", systemImage: "trash", role: .destructive, action: onDelete)
+            Button("Удалить", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
         }
     }
 
