@@ -123,8 +123,10 @@ final class ChatViewModel {
         olderTask = Task {
             do {
                 let page = try await repository.messages(chatID: chatID, cursor: .before(first))
-                state.messages = ChatTimeline.merging(page.messages, into: state.messages)
-                state.hasOlder = page.hasMore
+                if state.messages.first?.seq == first {
+                    state.messages = ChatTimeline.merging(page.messages, into: state.messages)
+                    state.hasOlder = page.hasMore
+                }
             } catch {
                 if !ErrorText.isCancellation(error) {
                     state.olderError = ErrorText.message(for: error) ?? "Не удалось загрузить историю"
@@ -233,9 +235,8 @@ final class ChatViewModel {
     // MARK: - Timeline
 
     private func apply(latest page: ChatPage) {
-        let newest = page.messages.last?.seq ?? 0
-        state.messages = ChatTimeline.merging(state.messages.filter { $0.seq > newest }, into: page.messages)
-        state.hasOlder = page.hasMore
+        state.messages = ChatTimeline.refreshed(state.messages, with: page.messages)
+        if state.messages.first?.seq == page.messages.first?.seq { state.hasOlder = page.hasMore }
         state.olderError = nil
         state.isLoaded = true
         dropDelivered()
@@ -291,8 +292,10 @@ final class ChatViewModel {
         gapTask = Task {
             var hasMore = true
             while hasMore, !Task.isCancelled {
+                let first = state.messages.first?.seq
                 let after = ChatTimeline.contiguousEnd(of: state.messages)
                 guard let page = try? await repository.messages(chatID: chatID, cursor: .after(after)),
+                      state.messages.first?.seq == first,
                       let newest = page.messages.last?.seq, newest > after
                 else { break }
                 state.messages = ChatTimeline.merging(page.messages, into: state.messages)

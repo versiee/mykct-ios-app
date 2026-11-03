@@ -16,6 +16,14 @@ nonisolated enum ChatTimeline {
         return bySeq.values.sorted { $0.seq < $1.seq }
     }
 
+    static func refreshed(_ messages: [ChatMessage], with page: [ChatMessage]) -> [ChatMessage] {
+        guard let first = page.first?.seq, let last = page.last?.seq else { return messages }
+        if !messages.isEmpty, first <= contiguousEnd(of: messages) + 1 {
+            return merging(page, into: messages)
+        }
+        return merging(page, into: messages.filter { $0.seq > last || ($0.isDeleted && $0.seq >= first) })
+    }
+
     static func contiguousEnd(of messages: [ChatMessage]) -> Int {
         guard var end = messages.first?.seq else { return 0 }
         for message in messages.dropFirst() {

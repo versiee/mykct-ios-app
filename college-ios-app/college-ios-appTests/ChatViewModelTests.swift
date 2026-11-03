@@ -13,6 +13,26 @@ private func message(_ seq: Int, from sender: ChatSender = ChatSender(id: "i24s0
     ChatMessage(chatID: "c1", seq: seq, clientID: "seed-\(seq)", sender: sender, content: "текст \(seq)", createdAt: .now)
 }
 
+private actor Gate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        waiters.forEach { $0.resume() }
+        waiters = []
+    }
+}
+
+private func page(_ seqs: ClosedRange<Int>, hasMore: Bool) -> ChatPage {
+    ChatPage(messages: seqs.map { message($0) }, hasMore: hasMore)
+}
+
 private actor FakeChatRepository: ChatRepositoryProtocol {
     private(set) var cursors: [ChatPageCursor] = []
     private(set) var sentClientIDs: [String] = []
@@ -27,6 +47,7 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
     private var sendFailures: [Error]
     private let deleteFailure: Error?
     private let readFailure: Error?
+    private let olderGate: Gate?
     private var seq = 100
 
     init(
@@ -35,7 +56,8 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
         newer: ChatPage = ChatPage(messages: [], hasMore: false),
         sendFailures: [Error] = [],
         deleteFailure: Error? = nil,
-        readFailure: Error? = nil
+        readFailure: Error? = nil,
+        olderGate: Gate? = nil
     ) {
         self.latest = latest
         self.older = older
@@ -43,6 +65,11 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
         self.sendFailures = sendFailures
         self.deleteFailure = deleteFailure
         self.readFailure = readFailure
+        self.olderGate = olderGate
+    }
+
+    func setLatest(_ page: ChatPage) {
+        latest = page
     }
 
     func chats() async throws -> [Chat] { [] }
@@ -50,9 +77,13 @@ private actor FakeChatRepository: ChatRepositoryProtocol {
     func messages(chatID: String, cursor: ChatPageCursor) async throws -> ChatPage {
         cursors.append(cursor)
         switch cursor {
-        case .latest: return latest
-        case .before: return older
-        case .after: return newer
+        case .latest:
+            return latest
+        case .before:
+            await olderGate?.wait()
+            return older
+        case .after:
+            return newer
         }
     }
 
@@ -212,6 +243,42 @@ struct ChatViewModelTests {
 
         #expect(await repository.cursors == [.latest, .before(51)])
         #expect(viewModel.state.messages.map(\.seq) == [50, 51, 52])
+    }
+
+    @Test("Переподключение не выбрасывает подгруженную историю")
+    func readyKeepsHistory() async {
+        let repository = FakeChatRepository(latest: page(151...200, hasMore: true), older: page(101...150, hasMore: true))
+        let viewModel = await model(repository)
+        viewModel.loadOlder()
+        await eventually { viewModel.state.messages.count == 100 }
+
+        viewModel.receive(.ready([:]))
+        try? await Task.sleep(for: .milliseconds(200))
+
+        #expect(await repository.cursors == [.latest, .before(151), .latest])
+        #expect(viewModel.state.messages.map(\.seq) == Array(101...200))
+        #expect(viewModel.state.hasOlder)
+    }
+
+    @Test("Страница истории, пришедшая после замены ленты, отбрасывается")
+    func staleOlderPageIsDropped() async {
+        let gate = Gate()
+        let repository = FakeChatRepository(
+            latest: page(151...200, hasMore: true),
+            older: page(101...150, hasMore: true),
+            olderGate: gate
+        )
+        let viewModel = await model(repository)
+        viewModel.loadOlder()
+
+        await repository.setLatest(page(301...350, hasMore: true))
+        viewModel.receive(.ready([:]))
+        await eventually { viewModel.state.messages.first?.seq == 301 }
+        await gate.open()
+        await eventually { !viewModel.state.isLoadingOlder }
+
+        #expect(viewModel.state.messages.map(\.seq) == Array(301...350))
+        #expect(viewModel.state.hasOlder)
     }
 
     @Test("Событие через пропуск догружает after_seq")

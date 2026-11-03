@@ -52,6 +52,30 @@ struct ChatTimelineTests {
         #expect(late.first?.isDeleted == true)
     }
 
+    @Test("Свежая страница стыкуется с лентой: история остаётся, надгробия не воскресают")
+    func refreshKeepsHistory() {
+        let local = (101...200).map { $0 == 160 ? ChatMessage.tombstone(chatID: "c1", seq: $0) : message($0) }
+        let page = (151...210).map { message($0) }
+
+        let refreshed = ChatTimeline.refreshed(local, with: page)
+
+        #expect(refreshed.map(\.seq) == Array(101...210))
+        #expect(refreshed.first { $0.seq == 160 }?.isDeleted == true)
+    }
+
+    @Test("Страница через разрыв заменяет ленту, но оставляет свежие события и надгробия")
+    func refreshAcrossGap() {
+        let local = (101...200).map { message($0) } + [ChatMessage.tombstone(chatID: "c1", seq: 305), message(351)]
+        let page = (301...350).map { message($0) }
+
+        let refreshed = ChatTimeline.refreshed(local, with: page)
+
+        #expect(refreshed.map(\.seq) == Array(301...351))
+        #expect(refreshed.first { $0.seq == 305 }?.isDeleted == true)
+        #expect(ChatTimeline.refreshed(local, with: []) == local)
+        #expect(ChatTimeline.refreshed([], with: page) == page)
+    }
+
     @Test("Догрузка идёт от конца непрерывного куска")
     func contiguousEnd() {
         #expect(ChatTimeline.contiguousEnd(of: [message(5), message(6), message(7), message(9)]) == 7)
