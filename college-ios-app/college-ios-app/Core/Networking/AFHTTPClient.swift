@@ -29,7 +29,7 @@ nonisolated enum CrashlyticsLogger {
 
 // MARK: - HTTP Method
 public nonisolated enum HTTPMethod: String, Sendable {
-    case get = "GET", post = "POST", put = "PUT", delete = "DELETE"
+    case get = "GET", post = "POST", put = "PUT", patch = "PATCH", delete = "DELETE"
 }
 
 // MARK: - Endpoint

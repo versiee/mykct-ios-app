@@ -93,4 +93,14 @@ enum AppDependencies {
         return live
 #endif
     }()
+
+    static let redmineRepository: RedmineRepositoryProtocol = {
+        let live = RedmineRepository(api: RedmineAPI(client: authenticatedClient))
+#if DEBUG
+        let session = authSession
+        return AppEnvironment.usesMockData ? MockRedmineRepository { await session.currentUser } : live
+#else
+        return live
+#endif
+    }()
 }
