@@ -121,7 +121,9 @@ struct MainTabView: View {
             case .active:
                 chatListViewModel.resume()
                 if let chatID = chatListViewModel.visibleChatID { pushService.clearDelivered(chatID: chatID) }
+                issueListViewModel.resume()
                 if selectedTab == .tasks { issueListViewModel.appear() }
+                if let issueID = issueListViewModel.visibleIssueID { pushService.clearDelivered(issueID: issueID) }
             case .background:
                 chatListViewModel.suspend()
             default:
@@ -134,6 +136,13 @@ struct MainTabView: View {
         .onChange(of: chatListViewModel.visibleChatID, initial: true) { _, chatID in
             pushService.activeChatID = chatID
             if let chatID { pushService.clearDelivered(chatID: chatID) }
+        }
+        .onChange(of: pushService.issueArrival) { _, arrival in
+            if let arrival { issueListViewModel.pushArrived(for: arrival.issueID) }
+        }
+        .onChange(of: issueListViewModel.visibleIssueID, initial: true) { _, issueID in
+            pushService.activeIssueID = issueID
+            if let issueID { pushService.clearDelivered(issueID: issueID) }
         }
         .sheet(isPresented: $isStreakPresented) {
             StreakSheet(viewModel: homeViewModel)
@@ -166,6 +175,13 @@ struct MainTabView: View {
             selectedTab = .chat
             chatListViewModel.open(chatID, title: title)
             pushService.clearDelivered(chatID: chatID)
+        case .issue(let issueID):
+            guard !session.isPending else { return }
+            guard session.user != nil else { break }
+            dismissOverlays()
+            selectedTab = .tasks
+            issueListViewModel.open(issueID)
+            pushService.clearDelivered(issueID: issueID)
         }
         pushService.consumeRoute()
     }

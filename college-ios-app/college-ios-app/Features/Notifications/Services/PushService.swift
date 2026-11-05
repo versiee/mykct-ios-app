@@ -11,8 +11,10 @@ import UserNotifications
 final class PushService {
 
     private(set) var pendingRoute: PushRoute?
+    private(set) var issueArrival: IssuePushArrival?
     private(set) var isSystemDenied = false
     var activeChatID: String?
+    var activeIssueID: Int?
 
     var isEnabled: Bool { wantsNotifications && Self.isGranted(status) }
 
@@ -43,7 +45,7 @@ final class PushService {
 
     func sync(userID: String?, group: String?, isBootstrapping: Bool) {
         guard !isBootstrapping else { return }
-        if let previous = self.userID, previous != userID { clearDeliveredChats() }
+        if Self.dropsDelivered(from: self.userID, to: userID) { clearDeliveredPrivate() }
         self.userID = userID
         self.group = group
         isSessionKnown = true
@@ -99,17 +101,38 @@ final class PushService {
         pendingRoute = nil
     }
 
+    func receive(_ userInfo: [AnyHashable: Any]) {
+        guard let issueID = PushPayload.issueID(of: userInfo) else { return }
+        issueArrival = IssuePushArrival(issueID: issueID, serial: (issueArrival?.serial ?? 0) + 1)
+    }
+
     func shouldPresent(_ userInfo: [AnyHashable: Any]) -> Bool {
-        guard let chatID = PushPayload.chatID(of: userInfo) else { return true }
-        return chatID != activeChatID
+        switch PushPayload.route(from: userInfo) {
+        case .chat(let chatID, _): chatID != activeChatID
+        case .issue(let issueID): issueID != activeIssueID
+        case .week, nil: true
+        }
     }
 
     func clearDelivered(chatID: String) {
         removeDelivered { $0.request.content.threadIdentifier.lowercased() == chatID }
     }
 
-    private func clearDeliveredChats() {
-        removeDelivered { PushPayload.chatID(of: $0.request.content.userInfo) != nil }
+    func clearDelivered(issueID: Int) {
+        let thread = PushPayload.issueThread(issueID)
+        removeDelivered { $0.request.content.threadIdentifier == thread }
+    }
+
+    static func dropsDelivered(from previous: String?, to next: String?) -> Bool {
+        guard let next else { return true }
+        return previous.map { $0 != next } ?? false
+    }
+
+    private func clearDeliveredPrivate() {
+        removeDelivered { notification in
+            let userInfo = notification.request.content.userInfo
+            return PushPayload.chatID(of: userInfo) != nil || PushPayload.issueID(of: userInfo) != nil
+        }
     }
 
     private func removeDelivered(where isStale: @escaping (UNNotification) -> Bool) {

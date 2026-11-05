@@ -339,4 +339,31 @@ struct PushServiceTests {
         #expect(service.shouldPresent(other))
         #expect(service.shouldPresent(schedule))
     }
+
+    @Test("Баннер открытой задачи не показывается, а её приход отмечается для перечитывания")
+    func hidesBannerOfOpenIssue() {
+        let service = makeService(api: SpyPushAPI(), store: makeStore())
+        let open: [AnyHashable: Any] = ["type": "redmine_issue", "issue_id": "9962", "event": "comment"]
+        let other: [AnyHashable: Any] = ["type": "redmine_issue", "issue_id": "9963", "event": "assigned"]
+
+        service.activeIssueID = 9962
+        service.receive(open)
+        service.receive(open)
+
+        #expect(service.shouldPresent(open) == false)
+        #expect(service.shouldPresent(other))
+        #expect(service.issueArrival == IssuePushArrival(issueID: 9962, serial: 2))
+
+        service.activeIssueID = nil
+        #expect(service.shouldPresent(open))
+    }
+
+    @Test("Доставленные уведомления снимаются при выходе, в том числе после холодного старта, и при смене пользователя")
+    func dropsDeliveredOnSignOut() {
+        #expect(PushService.dropsDelivered(from: nil, to: nil))
+        #expect(PushService.dropsDelivered(from: "i25s0001", to: nil))
+        #expect(PushService.dropsDelivered(from: "i25s0001", to: "i25s0002"))
+        #expect(PushService.dropsDelivered(from: "i25s0001", to: "i25s0001") == false)
+        #expect(PushService.dropsDelivered(from: nil, to: "i25s0001") == false)
+    }
 }

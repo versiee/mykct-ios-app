@@ -168,10 +168,23 @@ final class IssueListViewModel {
         state.notice = nil
     }
 
+    func resume() {
+        guard let visibleIssueID else { return }
+        cards[visibleIssueID]?.load()
+    }
+
+    func pushArrived(for issueID: Int) {
+        loadedAt = nil
+        cards[issueID]?.load()
+    }
+
     // MARK: - Navigation
 
     func open(_ issueID: Int) {
-        guard path != [issueID] else { return }
+        guard path != [issueID] else {
+            cards[issueID]?.load()
+            return
+        }
         path = [issueID]
     }
 

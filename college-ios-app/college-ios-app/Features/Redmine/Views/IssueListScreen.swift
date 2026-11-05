@@ -39,6 +39,7 @@ struct IssueListScreen: View {
         .refreshable { await viewModel.refresh() }
         .navigationDestination(for: Int.self) { id in
             IssueScreen(viewModel: viewModel.issue(for: id))
+                .id(id)
         }
         .toolbar {
             if phase == .content {

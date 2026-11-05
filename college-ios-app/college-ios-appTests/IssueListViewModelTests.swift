@@ -111,6 +111,14 @@ private func eventually(_ condition: () -> Bool) async {
     }
 }
 
+@MainActor
+private func waitUntil(_ condition: () async -> Bool) async {
+    for _ in 0..<600 {
+        if await condition() { return }
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+}
+
 @Suite("Список задач Redmine")
 @MainActor
 struct IssueListViewModelTests {
@@ -360,5 +368,37 @@ struct IssueListViewModelTests {
         )
         teacher.sync(user: teacherUser, isBootstrapping: false, hasStoredSession: true)
         #expect(teacher.issue(for: 1).remindsAboutComment == false)
+    }
+
+    @Test("Push и возврат из фона перечитывают открытую карточку, список - при следующем показе")
+    func pushAndResumeReload() async {
+        let repository = FakeRedmine(issues: [.assigned: [issue(1), issue(2)]])
+        let viewModel = IssueListViewModel(repository: repository)
+        viewModel.sync(user: user(), isBootstrapping: false, hasStoredSession: true)
+        viewModel.appear()
+        await eventually { viewModel.state.isReady }
+
+        viewModel.open(1)
+        let card = viewModel.issue(for: 1)
+        card.appear()
+        await waitUntil { await repository.cardLoads.count == 1 }
+
+        viewModel.open(1)
+        await waitUntil { await repository.cardLoads.count == 2 }
+        viewModel.resume()
+        await waitUntil { await repository.cardLoads.count == 3 }
+        viewModel.pushArrived(for: 1)
+        await waitUntil { await repository.cardLoads.count == 4 }
+        viewModel.pushArrived(for: 2)
+
+        card.disappear()
+        viewModel.resume()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(await repository.cardLoads == [1, 1, 1, 1])
+
+        let listLoads = await repository.requests.count
+        viewModel.appear()
+        await waitUntil { await repository.requests.count == listLoads + 1 }
+        #expect(await repository.requests.count == listLoads + 1)
     }
 }
