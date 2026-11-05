@@ -42,6 +42,14 @@ struct IssueListScreen: View {
         }
         .toolbar {
             if phase == .content {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        viewModel.startNewIssue()
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("Новая задача")
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         Button("Отключить Redmine", systemImage: "xmark.circle", role: .destructive) {
@@ -55,6 +63,10 @@ struct IssueListScreen: View {
             }
         }
         .onAppear(perform: viewModel.appear)
+        .sheet(item: $viewModel.newIssue) { newIssue in
+            NewIssueSheet(viewModel: newIssue)
+                .presentationDragIndicator(.visible)
+        }
         .alert("Отключить Redmine?", isPresented: $isUnlinkConfirming) {
             Button("Отмена", role: .cancel) {}
             Button("Отключить", role: .destructive, action: viewModel.unlink)

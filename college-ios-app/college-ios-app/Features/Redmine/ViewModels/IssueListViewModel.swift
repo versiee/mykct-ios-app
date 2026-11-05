@@ -16,6 +16,7 @@ final class IssueListViewModel {
     private(set) var state = IssueListState()
     private(set) var visibleIssueID: Int?
     var path: [Int] = []
+    var newIssue: NewIssueViewModel?
     var password = ""
 
     var scope: IssueScope = .assigned {
@@ -190,6 +191,16 @@ final class IssueListViewModel {
         return card
     }
 
+    func startNewIssue() {
+        guard state.isAuthenticated, state.isLinked else { return }
+        newIssue = NewIssueViewModel(
+            repository: repository,
+            onCreated: { [weak self] issueID in self?.created(issueID) },
+            onUnlinked: { [weak self] in self?.unlinkLocally() },
+            onUncertain: { [weak self] in self?.reload() }
+        )
+    }
+
     // MARK: - Loading
 
     private func restart() {
@@ -272,6 +283,12 @@ final class IssueListViewModel {
         state.issues[index] = issue
     }
 
+    private func created(_ issueID: Int) {
+        newIssue = nil
+        path = [issueID]
+        reload()
+    }
+
     private func setVisible(_ id: Int, _ isVisible: Bool) {
         if isVisible {
             visibleIssueID = id
@@ -288,6 +305,7 @@ final class IssueListViewModel {
         moreTask?.cancel()
         moreTask = nil
         cards = [:]
+        newIssue = nil
         path = []
         loadedAt = nil
         state.isLinked = false
@@ -309,6 +327,7 @@ final class IssueListViewModel {
         moreTask?.cancel()
         moreTask = nil
         cards = [:]
+        newIssue = nil
         visibleIssueID = nil
         password = ""
         loadedAt = nil

@@ -248,8 +248,11 @@ struct IssueListViewModelTests {
         viewModel.open(1)
         let card = viewModel.issue(for: 1)
         viewModel.password = "черновик"
+        viewModel.startNewIssue()
+        #expect(viewModel.newIssue != nil)
 
         viewModel.sync(user: user("i25s0002"), isBootstrapping: false, hasStoredSession: true)
+        #expect(viewModel.newIssue == nil)
         #expect(viewModel.path.isEmpty)
         #expect(viewModel.password.isEmpty)
         #expect(viewModel.state.issues.isEmpty)
@@ -258,7 +261,9 @@ struct IssueListViewModelTests {
         viewModel.open(1)
         let other = viewModel.issue(for: 1)
         viewModel.password = "черновик"
+        viewModel.startNewIssue()
         viewModel.sync(user: nil, isBootstrapping: false)
+        #expect(viewModel.newIssue == nil)
         #expect(viewModel.path.isEmpty)
         #expect(viewModel.password.isEmpty)
         #expect(viewModel.state.issues.isEmpty)
