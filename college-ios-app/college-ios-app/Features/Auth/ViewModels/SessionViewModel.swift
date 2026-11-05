@@ -17,6 +17,7 @@ final class SessionViewModel: ObservableObject {
     @Published var isBootstrapping: Bool = true
     @Published var didSessionExpire: Bool = false
     @Published private(set) var hasStoredSession: Bool = false
+    @Published private(set) var signedInAt: Date?
 
     let authService: AuthService
     private let authSession: AuthSession
@@ -44,6 +45,7 @@ final class SessionViewModel: ObservableObject {
         eventsTask = Task { [weak self, events = authService.events] in
             for await event in events {
                 guard let self else { return }
+                if event == .signedIn { self.signedInAt = .now }
                 await self.syncFromSession()
                 if case .signedOut(.sessionExpired) = event {
                     self.didSessionExpire = true

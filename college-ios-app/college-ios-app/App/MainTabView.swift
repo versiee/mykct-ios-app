@@ -7,10 +7,11 @@
 
 import SwiftUI
 
-enum Tab: String {
+enum MainTab: String {
     case schedule
     case home
     case chat
+    case tasks
     case settings
 }
 
@@ -20,70 +21,76 @@ struct MainTabView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
-    @State private var selectedTab: Tab = .schedule
+    @State private var selectedTab: MainTab = .schedule
     @State private var homeViewModel = HomeViewModel()
     @State private var scheduleViewModel = ScheduleViewModel()
     @State private var chatListViewModel = ChatListViewModel()
+    @State private var issueListViewModel = IssueListViewModel()
     @State private var isLoginPresented = false
     @State private var isStreakPresented = false
     @State private var isAccountPresented = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            NavigationStack {
-                ScheduleScreen(viewModel: scheduleViewModel)
+            Tab("Расписание", systemImage: "calendar", value: MainTab.schedule) {
+                NavigationStack {
+                    ScheduleScreen(viewModel: scheduleViewModel)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) { streakButton }
+                            ToolbarItem(placement: .topBarTrailing) { accountButton }
+                        }
+                }
+            }
+
+            Tab("Главная", systemImage: "house", value: MainTab.home) {
+                NavigationStack {
+                    HomeScreen(
+                        viewModel: homeViewModel,
+                        onLogin: { isLoginPresented = true },
+                        onReconnect: sessionViewModel.bootstrapAutoLogin
+                    )
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) { streakButton }
                         ToolbarItem(placement: .topBarTrailing) { accountButton }
                     }
-            }
-            .tabItem {
-                Label("Расписание", systemImage: "calendar")
-            }
-            .tag(Tab.schedule)
-
-            NavigationStack {
-                HomeScreen(
-                    viewModel: homeViewModel,
-                    onLogin: { isLoginPresented = true },
-                    onReconnect: sessionViewModel.bootstrapAutoLogin
-                )
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { streakButton }
-                    ToolbarItem(placement: .topBarTrailing) { accountButton }
                 }
             }
-            .tabItem {
-                Label("Главная", systemImage: "house")
-            }
-            .tag(Tab.home)
 
-            NavigationStack(path: $chatListViewModel.path) {
-                ChatListScreen(
-                    viewModel: chatListViewModel,
-                    onLogin: { isLoginPresented = true },
-                    onReconnect: sessionViewModel.bootstrapAutoLogin
-                )
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) { accountButton }
-                }
-            }
-            .tabItem {
-                Label("Чаты", systemImage: "bubble.left.and.bubble.right")
-            }
-            .tag(Tab.chat)
-            .badge(chatListViewModel.state.unreadTotal)
-
-            NavigationStack {
-                SettingsScreen()
+            Tab("Чаты", systemImage: "bubble.left.and.bubble.right", value: MainTab.chat) {
+                NavigationStack(path: $chatListViewModel.path) {
+                    ChatListScreen(
+                        viewModel: chatListViewModel,
+                        onLogin: { isLoginPresented = true },
+                        onReconnect: sessionViewModel.bootstrapAutoLogin
+                    )
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) { accountButton }
                     }
+                }
             }
-            .tabItem {
-                Label("Настройки", systemImage: "gearshape")
+            .badge(chatListViewModel.state.unreadTotal)
+
+            Tab("Задачи", systemImage: "checklist", value: MainTab.tasks) {
+                NavigationStack(path: $issueListViewModel.path) {
+                    IssueListScreen(
+                        viewModel: issueListViewModel,
+                        onLogin: { isLoginPresented = true },
+                        onReconnect: sessionViewModel.bootstrapAutoLogin
+                    )
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) { accountButton }
+                    }
+                }
             }
-            .tag(Tab.settings)
+
+            Tab("Настройки", systemImage: "gearshape", value: MainTab.settings) {
+                NavigationStack {
+                    SettingsScreen()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) { accountButton }
+                        }
+                }
+            }
         }
         .onChange(of: session, initial: true) { _, updated in
             homeViewModel.sync(
@@ -101,6 +108,12 @@ struct MainTabView: View {
                 isBootstrapping: updated.isBootstrapping,
                 hasStoredSession: updated.hasStoredSession
             )
+            issueListViewModel.sync(
+                user: updated.user,
+                isBootstrapping: updated.isBootstrapping,
+                hasStoredSession: updated.hasStoredSession,
+                signedInAt: sessionViewModel.signedInAt
+            )
             route(pushService.pendingRoute)
         }
         .onChange(of: scenePhase) { _, phase in
@@ -108,6 +121,7 @@ struct MainTabView: View {
             case .active:
                 chatListViewModel.resume()
                 if let chatID = chatListViewModel.visibleChatID { pushService.clearDelivered(chatID: chatID) }
+                if selectedTab == .tasks { issueListViewModel.appear() }
             case .background:
                 chatListViewModel.suspend()
             default:
