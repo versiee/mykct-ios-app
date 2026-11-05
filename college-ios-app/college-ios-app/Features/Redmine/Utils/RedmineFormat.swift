@@ -39,12 +39,6 @@ nonisolated enum RedmineFormat {
         return .idle
     }
 
-    static func isOverdue(_ issue: RedmineIssue, today: Date) -> Bool {
-        guard let due = issue.dueDate, due < today else { return false }
-        let tone = tone(of: issue.status)
-        return tone == .idle || tone == .working
-    }
-
     static func due(_ date: Date, today: Date) -> String {
         let calendar = ScheduleCalendar.calendar
         let days = calendar.dateComponents([.day], from: today, to: ScheduleCalendar.day(of: date)).day ?? 0

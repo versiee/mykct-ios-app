@@ -27,6 +27,7 @@ nonisolated struct RedmineIssue: Identifiable, Equatable, Sendable {
     var assignee: RedmineRef?
     var startDate: Date?
     var dueDate: Date?
+    var isOverdue: Bool = false
     var doneRatio: Int
     var createdAt: Date?
     var updatedAt: Date?

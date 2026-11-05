@@ -150,7 +150,7 @@ private struct IssueDetails: View {
                     dueDate: issue.dueDate,
                     startDate: issue.startDate,
                     doneRatio: issue.doneRatio,
-                    isOverdue: RedmineFormat.isOverdue(issue, today: today),
+                    isOverdue: issue.isOverdue,
                     today: today,
                     onAssign: onAssign
                 )

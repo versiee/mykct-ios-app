@@ -115,6 +115,7 @@ nonisolated struct RedmineIssueDTO: Decodable, Sendable {
     let assignedTo: RedmineRefDTO?
     let startDate: String
     let dueDate: String
+    let overdue: Bool
     let doneRatio: Int
     let createdAt: String
     let updatedAt: String
@@ -136,6 +137,7 @@ nonisolated struct RedmineIssueDTO: Decodable, Sendable {
         assignedTo = try container.decodeIfPresent(RedmineRefDTO.self, forKey: .assignedTo)
         startDate = try container.decodeIfPresent(String.self, forKey: .startDate) ?? ""
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate) ?? ""
+        overdue = try container.decodeIfPresent(Bool.self, forKey: .overdue) ?? false
         doneRatio = try container.decodeIfPresent(Int.self, forKey: .doneRatio) ?? 0
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
         updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt) ?? ""
@@ -147,7 +149,7 @@ nonisolated struct RedmineIssueDTO: Decodable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, project, tracker, status, priority, subject, author, description, attachments, comments
+        case id, project, tracker, status, priority, subject, author, description, attachments, comments, overdue
         case assignedTo = "assigned_to"
         case startDate = "start_date"
         case dueDate = "due_date"

@@ -16,7 +16,7 @@ struct IssueRow: View {
     }
 
     private var isOverdue: Bool {
-        RedmineFormat.isOverdue(issue, today: today)
+        issue.isOverdue
     }
 
     var body: some View {

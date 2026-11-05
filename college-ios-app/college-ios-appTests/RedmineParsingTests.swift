@@ -30,6 +30,7 @@ struct RedmineParsingTests {
           "assigned_to": {"id": 479, "name": "Иванов Иван"},
           "start_date": "2026-10-29",
           "due_date": "2026-10-31",
+          "overdue": true,
           "done_ratio": 100,
           "created_at": "2026-10-29T16:46:13Z",
           "updated_at": "2026-11-05T05:17:50Z",
@@ -63,6 +64,7 @@ struct RedmineParsingTests {
         #expect(issue.assignee?.name == "Иванов Иван")
         #expect(issue.startDate == day("2026-10-29"))
         #expect(issue.dueDate == day("2026-10-31"))
+        #expect(issue.isOverdue)
         #expect(issue.doneRatio == 100)
         #expect(issue.createdAt == Date(timeIntervalSince1970: 1_793_292_373))
         #expect(issue.updatedAt == Date(timeIntervalSince1970: 1_793_855_870))
@@ -96,6 +98,7 @@ struct RedmineParsingTests {
         #expect(details.issue.assignee == nil)
         #expect(details.issue.startDate == nil)
         #expect(details.issue.dueDate == nil)
+        #expect(details.issue.isOverdue == false)
         #expect(details.issue.createdAt == nil)
         #expect(details.issue.tracker == RedmineRef(id: 0, name: ""))
         #expect(details.description == "")

@@ -125,6 +125,7 @@ actor MockRedmineRepository: RedmineRepositoryProtocol {
             if let status = details.allowedStatuses.first(where: { $0.id == statusID }) {
                 statusChange = RedmineStatusChange(from: details.issue.status.name, to: status.name)
                 details.issue.status = status
+                details.issue.isOverdue = RedmineMocks.isOverdue(details.issue, today: ScheduleCalendar.day(of: .now))
                 details.allowedStatuses = RedmineMocks.allowed(from: status)
             } else {
                 notApplied.append("status_id")
@@ -275,6 +276,11 @@ nonisolated enum RedmineMocks {
         return isMine && isShown
     }
 
+    static func isOverdue(_ issue: RedmineIssue, today: Date) -> Bool {
+        guard let due = issue.dueDate, due < today, !issue.status.isClosed else { return false }
+        return !dueSkipStatusIDs.contains(issue.status.id)
+    }
+
     static func allowed(from status: RedmineStatus) -> [RedmineStatus] {
         status.id >= 5 ? [status] : Array(statuses.prefix(4))
     }
@@ -298,7 +304,7 @@ nonisolated enum RedmineMocks {
             let byMe = offset.isMultiple(of: 7) || offset == 3
             let status = statusOf(offset)
             let created = now.addingTimeInterval(-TimeInterval((offset + 3) * 86_400))
-            let issue = RedmineIssue(
+            var issue = RedmineIssue(
                 id: id,
                 project: RedmineRef(id: project.id, name: project.name),
                 tracker: project.trackers[offset % project.trackers.count],
@@ -313,6 +319,7 @@ nonisolated enum RedmineMocks {
                 createdAt: created,
                 updatedAt: now.addingTimeInterval(-TimeInterval(offset * 5_400 + 600))
             )
+            issue.isOverdue = isOverdue(issue, today: today)
             return details(of: issue, description: descriptionOf(offset), comments: history(of: issue, now: now))
         }
     }
@@ -320,6 +327,7 @@ nonisolated enum RedmineMocks {
     // MARK: - Seed
 
     private static let dueOffsets: [Int?] = [2, -3, 0, nil, 7, 1, -1, 14, nil, 5]
+    private static let dueSkipStatusIDs: Set<Int> = [3, 5]
 
     private static let subjects = [
         "Сверстать главную страницу по макету",

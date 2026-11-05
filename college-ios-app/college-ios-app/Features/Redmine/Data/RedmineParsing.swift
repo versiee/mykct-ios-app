@@ -28,6 +28,7 @@ nonisolated enum RedmineParsing {
             assignee: ref(from: dto.assignedTo),
             startDate: ScheduleParsing.date(from: dto.startDate),
             dueDate: ScheduleParsing.date(from: dto.dueDate),
+            isOverdue: dto.overdue,
             doneRatio: min(max(dto.doneRatio, 0), 100),
             createdAt: ScheduleParsing.timestamp(from: dto.createdAt),
             updatedAt: ScheduleParsing.timestamp(from: dto.updatedAt)
