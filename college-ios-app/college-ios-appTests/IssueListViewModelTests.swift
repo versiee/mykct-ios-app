@@ -341,4 +341,19 @@ struct IssueListViewModelTests {
         await eventually { !viewModel.state.isLinked }
         #expect(viewModel.path.isEmpty)
     }
+
+    @Test("Напоминание о комментарии обещается только студенту с группой")
+    func reminderPromise() {
+        let student = IssueListViewModel(repository: FakeRedmine())
+        student.sync(user: user(), isBootstrapping: false, hasStoredSession: true)
+        #expect(student.issue(for: 1).remindsAboutComment)
+
+        let teacher = IssueListViewModel(repository: FakeRedmine())
+        let teacherUser = User(
+            id: "t1", username: "t1", role: "teacher",
+            academicGroup: nil, profile: nil, subgroup: nil, englishGroup: nil
+        )
+        teacher.sync(user: teacherUser, isBootstrapping: false, hasStoredSession: true)
+        #expect(teacher.issue(for: 1).remindsAboutComment == false)
+    }
 }

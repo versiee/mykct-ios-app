@@ -42,11 +42,14 @@ struct RedmineFormatTests {
         #expect(RedmineFormat.issuesCount(0) == "0 задач")
     }
 
-    @Test("Неприменённые поля называются по-русски, пустой список - без сообщения")
+    @Test("Неприменённые поля по-русски, «Остальное сохранено» - только если было что-то ещё")
     func notApplied() {
-        #expect(RedmineFormat.notApplied([]) == nil)
-        #expect(RedmineFormat.notApplied(["status_id", "notes"])
+        #expect(RedmineFormat.notApplied([], sent: ["notes"]) == nil)
+        #expect(RedmineFormat.notApplied(["status_id", "notes"], sent: ["status_id", "notes", "description"])
             == "Redmine не применил: статус, комментарий. Остальное сохранено.")
+        #expect(RedmineFormat.notApplied(["notes"], sent: ["notes"]) == "Redmine не применил: комментарий.")
+        #expect(RedmineFormat.fields(of: IssueChange(statusID: 3, notes: "  ")) == ["status_id"])
+        #expect(RedmineFormat.fields(of: IssueChange(assigneeID: 0, notes: "Ок")) == ["assigned_to_id", "notes"])
     }
 
     @Test("Время комментария: сегодня, вчера, дата и год для другого года")

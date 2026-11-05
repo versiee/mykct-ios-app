@@ -18,8 +18,17 @@ struct IssueScreen: View {
         .appBackground()
         .navigationTitle("#\(String(viewModel.issueID))")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .onAppear(perform: viewModel.appear)
         .onDisappear(perform: viewModel.disappear)
+        .sheet(item: $viewModel.sheet, onDismiss: viewModel.sheetDismissed) { sheet in
+            content(for: sheet)
+        }
+        .alert("Не получилось", isPresented: isNoticePresented) {
+            Button("Понятно", role: .cancel) {}
+        } message: {
+            Text(state.notice ?? "")
+        }
     }
 
     @ViewBuilder
@@ -40,14 +49,71 @@ struct IssueScreen: View {
 
         case .empty, .content:
             if let details = state.details {
-                IssueDetails(details: details)
-                    .refreshable { await viewModel.refresh() }
+                IssueDetails(
+                    details: details,
+                    isLocked: state.isSaving,
+                    onStatus: { viewModel.edit(.status($0)) },
+                    onDescription: { viewModel.edit(.description) },
+                    onAssign: { viewModel.edit(.assignee) }
+                )
+                .refreshable { await viewModel.refresh() }
+                .bottomBar {
+                    VStack(spacing: 0) {
+                        if let error = state.error {
+                            RefreshNotice(message: error, onRetry: { viewModel.load() })
+                        }
+                        CommentComposer(
+                            text: $viewModel.comment,
+                            isSending: state.isSending,
+                            canSend: viewModel.canSendComment,
+                            onSend: { viewModel.sendComment() }
+                        )
+                    }
+                }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func content(for sheet: IssueSheet) -> some View {
+        switch sheet {
+        case .status, .description:
+            IssueEditSheet(
+                mode: sheet,
+                currentStatus: state.details?.issue.status,
+                description: viewModel.descriptionBase,
+                remindsAboutComment: viewModel.remindsAboutComment,
+                isSaving: state.isSaving,
+                error: state.saveError,
+                onSave: { viewModel.save(description: $0, notes: $1) }
+            )
+            .presentationDragIndicator(.visible)
+
+        case .assignee:
+            AssigneeSheet(
+                members: state.members,
+                error: state.membersError,
+                currentID: viewModel.assigneeBase,
+                remindsAboutComment: viewModel.remindsAboutComment,
+                isSaving: state.isSaving,
+                saveError: state.saveError,
+                onRetry: { viewModel.loadMembers() },
+                onSave: { viewModel.assign($0, notes: $1) }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
     }
 
     private var phase: Phase {
         phaseOf(isLoading: state.details == nil && state.error == nil, error: state.details == nil ? state.error : nil)
+    }
+
+    private var isNoticePresented: Binding<Bool> {
+        Binding(
+            get: { state.notice != nil },
+            set: { presented in if !presented { viewModel.dismissNotice() } }
+        )
     }
 }
 
@@ -55,6 +121,10 @@ private struct IssueDetails: View {
     @Environment(\.openURL) private var openURL
 
     let details: RedmineIssueDetails
+    let isLocked: Bool
+    let onStatus: (RedmineStatus) -> Void
+    let onDescription: () -> Void
+    let onAssign: () -> Void
 
     var body: some View {
         let issue = details.issue
@@ -63,7 +133,14 @@ private struct IssueDetails: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                IssueHeader(tracker: issue.tracker.name, subject: issue.subject, status: issue.status)
+                IssueHeader(
+                    tracker: issue.tracker.name,
+                    subject: issue.subject,
+                    status: issue.status,
+                    allowedStatuses: details.allowedStatuses,
+                    isLocked: isLocked,
+                    onStatus: onStatus
+                )
 
                 IssueProperties(
                     project: issue.project.name,
@@ -74,10 +151,11 @@ private struct IssueDetails: View {
                     startDate: issue.startDate,
                     doneRatio: issue.doneRatio,
                     isOverdue: RedmineFormat.isOverdue(issue, today: today),
-                    today: today
+                    today: today,
+                    onAssign: onAssign
                 )
 
-                IssueDescription(text: details.description)
+                IssueDescription(text: details.description, onEdit: onDescription)
 
                 if !details.attachments.isEmpty {
                     IssueFiles(attachments: details.attachments)
@@ -99,6 +177,7 @@ private struct IssueDetails: View {
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 }
 

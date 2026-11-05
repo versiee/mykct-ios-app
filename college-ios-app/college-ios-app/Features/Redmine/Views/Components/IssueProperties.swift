@@ -17,6 +17,7 @@ struct IssueProperties: View {
     let doneRatio: Int
     let isOverdue: Bool
     let today: Date
+    let onAssign: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,7 +27,11 @@ struct IssueProperties: View {
             IssueDivider()
             PropertyRow(icon: "person.crop.circle", title: "Автор", value: author)
             IssueDivider()
-            PropertyRow(icon: "person", title: "Исполнитель", value: assignee ?? "Не назначен")
+            Button(action: onAssign) {
+                PropertyRow(icon: "person", title: "Исполнитель", value: assignee ?? "Не назначен", isAction: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Сменить исполнителя")
             IssueDivider()
             PropertyRow(
                 icon: isOverdue ? "flame" : "calendar",
@@ -52,6 +57,7 @@ struct PropertyRow: View {
     let title: String
     let value: String
     var tint: Color?
+    var isAction = false
 
     var body: some View {
         HStack(spacing: 14) {
@@ -72,9 +78,17 @@ struct PropertyRow: View {
                 .foregroundStyle(tint ?? colors.onSurface)
                 .multilineTextAlignment(.trailing)
                 .lineLimit(2)
+
+            if isAction {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(colors.onSurfaceVariant)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, Metrics.cardPadding)
         .padding(.vertical, 13)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

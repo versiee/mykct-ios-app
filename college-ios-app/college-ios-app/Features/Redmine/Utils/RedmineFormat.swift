@@ -82,10 +82,20 @@ nonisolated enum RedmineFormat {
         return "\(count) \(word)"
     }
 
-    static func notApplied(_ fields: [String]) -> String? {
+    static func notApplied(_ fields: [String], sent: Set<String>) -> String? {
         guard !fields.isEmpty else { return nil }
         let names = fields.map(field).joined(separator: ", ")
-        return "Redmine не применил: \(names). Остальное сохранено."
+        let rest = sent.subtracting(fields).isEmpty ? "" : " Остальное сохранено."
+        return "Redmine не применил: \(names).\(rest)"
+    }
+
+    static func fields(of change: IssueChange) -> Set<String> {
+        var fields: Set<String> = []
+        if change.statusID != nil { fields.insert("status_id") }
+        if change.description != nil { fields.insert("description") }
+        if change.assigneeID != nil { fields.insert("assigned_to_id") }
+        if length(change.notes ?? "") > 0 { fields.insert("notes") }
+        return fields
     }
 
     static func field(_ name: String) -> String {

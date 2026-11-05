@@ -180,6 +180,7 @@ final class IssueListViewModel {
         cards = cards.filter { path.contains($0.key) }
         let card = IssueViewModel(
             issueID: id,
+            remindsAboutComment: state.user?.isStudent == true && state.user?.academicGroup?.isEmpty == false,
             repository: repository,
             onChange: { [weak self] issue in self?.apply(issue) },
             onVisibility: { [weak self] isVisible in self?.setVisible(id, isVisible) },
