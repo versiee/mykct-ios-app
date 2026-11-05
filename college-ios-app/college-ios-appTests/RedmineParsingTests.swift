@@ -138,15 +138,16 @@ struct RedmineParsingTests {
         #expect(RedmineParsing.page(from: try decode(RedmineIssueListDTO.self, "{}")).issues.isEmpty)
     }
 
-    @Test("Ответ PATCH: карточка и неприменённые поля")
+    @Test("Ответ PATCH: карточка и неприменённые поля, без перечитанной задачи - не ошибка")
     func update() throws {
         let dto = try decode(RedmineIssueUpdateDTO.self, #"""
-            {"issue": {"id": 9962, "subject": "a"}, "not_applied": ["status_id"]}
+            {"issue": {"id": 9962, "subject": "a"}, "not_applied": ["status_id", "notes"]}
             """#)
+        let saved = try decode(RedmineIssueUpdateDTO.self, #"{"issue": null, "not_applied": []}"#)
 
-        #expect(RedmineParsing.update(from: dto)?.notApplied == ["status_id"])
-        #expect(RedmineParsing.update(from: dto)?.details.issue.id == 9962)
-        #expect(RedmineParsing.update(from: try decode(RedmineIssueUpdateDTO.self, #"{"issue": null}"#)) == nil)
+        #expect(RedmineParsing.update(from: dto).notApplied == ["status_id", "notes"])
+        #expect(RedmineParsing.update(from: dto).details?.issue.id == 9962)
+        #expect(RedmineParsing.update(from: saved) == IssueUpdate(details: nil, notApplied: []))
     }
 
     @Test("Аккаунт, проекты и проект с трекерами и участниками")

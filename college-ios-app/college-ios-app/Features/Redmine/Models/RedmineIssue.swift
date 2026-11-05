@@ -122,7 +122,7 @@ nonisolated struct IssueChange: Equatable, Sendable {
 }
 
 nonisolated struct IssueUpdate: Equatable, Sendable {
-    let details: RedmineIssueDetails
+    let details: RedmineIssueDetails?
     let notApplied: [String]
 }
 

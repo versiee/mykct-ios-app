@@ -47,9 +47,8 @@ nonisolated enum RedmineParsing {
         )
     }
 
-    static func update(from dto: RedmineIssueUpdateDTO) -> IssueUpdate? {
-        guard let details = dto.issue.flatMap(details(from:)) else { return nil }
-        return IssueUpdate(details: details, notApplied: dto.notApplied)
+    static func update(from dto: RedmineIssueUpdateDTO) -> IssueUpdate {
+        IssueUpdate(details: dto.issue.flatMap(details(from:)), notApplied: dto.notApplied)
     }
 
     static func account(from dto: RedmineAccountDTO) -> RedmineAccount {

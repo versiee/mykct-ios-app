@@ -63,7 +63,6 @@ nonisolated final class RedmineRepository: RedmineRepositoryProtocol {
 
     func update(id: Int, change: IssueChange) async throws -> IssueUpdate {
         let response = try await api.update(id: id, request: RedmineParsing.updateRequest(from: change))
-        guard let update = RedmineParsing.update(from: response) else { throw APIError.decodingFailed }
-        return update
+        return RedmineParsing.update(from: response)
     }
 }
