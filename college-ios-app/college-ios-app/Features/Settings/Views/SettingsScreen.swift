@@ -16,6 +16,11 @@ struct SettingsScreen: View {
     @AppStorage(ScheduleDefaultsKey.view) private var scheduleView: ScheduleView = .threeDays
     @AppStorage(ScheduleDefaultsKey.skipWeekends) private var skipWeekends: Bool = false
 
+#if DEBUG
+    @AppStorage("debug.redmine.mock")
+    private var useMockRedmine = true
+#endif
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -57,6 +62,18 @@ struct SettingsScreen: View {
                         }
                     }
                 }
+
+#if DEBUG
+                SettingsSectionTitle("Настройки разработчика")
+                SettingsCard {
+                    SettingsRow(icon: "flask",
+                                title: "Тестовый Redmine") {
+                        Toggle("", isOn: $useMockRedmine)
+                            .labelsHidden()
+                            .tint(colors.primary)
+                    }
+                }
+#endif
 
                 SettingsSectionTitle("О приложении")
                 SettingsCard {

@@ -282,14 +282,14 @@ nonisolated enum RedmineMocks {
     }
 
     static func allowed(from status: RedmineStatus) -> [RedmineStatus] {
-        status.id >= 5 ? [status] : Array(statuses.prefix(4))
+        status.isClosed ? [status] : statuses
     }
 
     static func details(of issue: RedmineIssue, description: String, comments: [RedmineComment]) -> RedmineIssueDetails {
         RedmineIssueDetails(
             issue: issue,
             description: description,
-            webURL: URL(string: "https://pm.students.it-college.ru/issues/\(issue.id)"),
+            webURL: nil,
             allowedStatuses: allowed(from: issue.status),
             attachments: issue.id.isMultiple(of: 4) ? attachments(of: issue) : [],
             comments: comments

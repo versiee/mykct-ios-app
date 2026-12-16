@@ -94,6 +94,7 @@ final class PushService {
 
     func handle(tap userInfo: [AnyHashable: Any]) {
         guard let route = PushPayload.route(from: userInfo) else { return }
+        if case .chat = route, !AppEnvironment.chatsEnabled { return }
         pendingRoute = route
     }
 
@@ -108,7 +109,7 @@ final class PushService {
 
     func shouldPresent(_ userInfo: [AnyHashable: Any]) -> Bool {
         switch PushPayload.route(from: userInfo) {
-        case .chat(let chatID, _): chatID != activeChatID
+        case .chat(let chatID, _): AppEnvironment.chatsEnabled && chatID != activeChatID
         case .issue(let issueID): issueID != activeIssueID
         case .week, nil: true
         }

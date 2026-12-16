@@ -36,7 +36,11 @@ struct RedmineParsingTests {
           "updated_at": "2026-11-05T05:17:50Z",
           "description": "Текст описания",
           "web_url": "https://pm.students.it-college.ru/issues/9962",
-          "allowed_statuses": [{"id": 1, "name": "ToDo", "is_closed": false}],
+          "allowed_statuses": [
+            {"id": 1, "name": "ToDo", "is_closed": false},
+            {"id": 5, "name": "Done", "is_closed": false},
+            {"id": 6, "name": "Archive", "is_closed": true}
+          ],
           "attachments": [
             {"id": 101, "name": "report.pdf", "size": 12345, "content_type": "application/pdf",
              "author": {"id": 479, "name": "Иванов Иван"}, "created_at": "2026-10-30T15:21:51Z"}
@@ -71,7 +75,7 @@ struct RedmineParsingTests {
 
         #expect(details.description == "Текст описания")
         #expect(details.webURL?.absoluteString == "https://pm.students.it-college.ru/issues/9962")
-        #expect(details.allowedStatuses.map(\.name) == ["ToDo"])
+        #expect(details.allowedStatuses.map(\.name) == ["ToDo", "Done", "Archive"])
         #expect(details.attachments.first?.size == 12_345)
         #expect(details.attachments.first?.contentType == "application/pdf")
 

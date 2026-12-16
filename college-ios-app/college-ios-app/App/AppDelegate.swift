@@ -16,12 +16,18 @@ class AppDelegate: NSObject, UIApplicationDelegate, MXMetricManagerSubscriber {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil
     ) -> Bool {
+#if !DEBUG
         FirebaseApp.configure()
+#endif
         URLCache.shared.removeAllCachedResponses()
-        Task { await AppDependencies.chatMediaCache.trim() }
+        if AppEnvironment.chatsEnabled {
+            Task { await AppDependencies.chatMediaCache.trim() }
+        }
 
         UNUserNotificationCenter.current().delegate = self
+#if !DEBUG
         Messaging.messaging().delegate = self
+#endif
 
         if let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
            let buildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as? String {
@@ -47,7 +53,9 @@ class AppDelegate: NSObject, UIApplicationDelegate, MXMetricManagerSubscriber {
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
+#if !DEBUG
         Messaging.messaging().apnsToken = deviceToken
+#endif
     }
 
     func application(

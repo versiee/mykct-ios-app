@@ -24,8 +24,42 @@ struct MainTabView: View {
     @State private var selectedTab: MainTab = .schedule
     @State private var homeViewModel = HomeViewModel()
     @State private var scheduleViewModel = ScheduleViewModel()
-    @State private var chatListViewModel = ChatListViewModel()
-    @State private var issueListViewModel = IssueListViewModel()
+    @State private var chatListViewModel = AppEnvironment.chatsEnabled ? ChatListViewModel() : nil
+    @AppStorage("debug.redmine.mock")
+    private var useMockRedmine = true
+
+    @State private var issueListViewModel =
+        MainTabView.makeIssueListViewModel()
+
+    private static func makeIssueListViewModel(
+        useMock: Bool? = nil
+    ) -> IssueListViewModel {
+#if DEBUG
+        let enabled = useMock ??
+            (UserDefaults.standard.object(
+                forKey: "debug.redmine.mock"
+            ) as? Bool ?? true)
+
+        if enabled {
+            let session = AppDependencies.authSession
+            return IssueListViewModel(
+                repository: MockRedmineRepository {
+                    await session.currentUser
+                }
+            )
+        }
+
+        return IssueListViewModel(
+            repository: RedmineRepository(
+                api: RedmineAPI(
+                    client: AppDependencies.authenticatedClient
+                )
+            )
+        )
+#else
+        return IssueListViewModel()
+#endif
+    }
     @State private var isLoginPresented = false
     @State private var isStreakPresented = false
     @State private var isAccountPresented = false
@@ -56,19 +90,22 @@ struct MainTabView: View {
                 }
             }
 
-            Tab("Чаты", systemImage: "bubble.left.and.bubble.right", value: MainTab.chat) {
-                NavigationStack(path: $chatListViewModel.path) {
-                    ChatListScreen(
-                        viewModel: chatListViewModel,
-                        onLogin: { isLoginPresented = true },
-                        onReconnect: sessionViewModel.bootstrapAutoLogin
-                    )
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) { accountButton }
+            if let chatListViewModel {
+                Tab("Чаты", systemImage: "bubble.left.and.bubble.right", value: MainTab.chat) {
+                    @Bindable var model = chatListViewModel
+                    NavigationStack(path: $model.path) {
+                        ChatListScreen(
+                            viewModel: chatListViewModel,
+                            onLogin: { isLoginPresented = true },
+                            onReconnect: sessionViewModel.bootstrapAutoLogin
+                        )
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) { accountButton }
+                        }
                     }
                 }
+                .badge(chatListViewModel.state.unreadTotal)
             }
-            .badge(chatListViewModel.state.unreadTotal)
 
             Tab("Задачи", systemImage: "checklist", value: MainTab.tasks) {
                 NavigationStack(path: $issueListViewModel.path) {
@@ -92,6 +129,19 @@ struct MainTabView: View {
                 }
             }
         }
+        .onChange(of: useMockRedmine) { _, enabled in
+#if DEBUG
+            issueListViewModel =
+                Self.makeIssueListViewModel(useMock: enabled)
+
+            issueListViewModel.sync(
+                user: session.user,
+                isBootstrapping: session.isBootstrapping,
+                hasStoredSession: session.hasStoredSession,
+                signedInAt: sessionViewModel.signedInAt
+            )
+#endif
+        }
         .onChange(of: session, initial: true) { _, updated in
             homeViewModel.sync(
                 user: updated.user,
@@ -103,7 +153,7 @@ struct MainTabView: View {
                 group: updated.user?.academicGroup,
                 isBootstrapping: updated.isPending
             )
-            chatListViewModel.sync(
+            chatListViewModel?.sync(
                 user: updated.user,
                 isBootstrapping: updated.isBootstrapping,
                 hasStoredSession: updated.hasStoredSession
@@ -119,13 +169,13 @@ struct MainTabView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                chatListViewModel.resume()
-                if let chatID = chatListViewModel.visibleChatID { pushService.clearDelivered(chatID: chatID) }
+                chatListViewModel?.resume()
+                if let chatID = chatListViewModel?.visibleChatID { pushService.clearDelivered(chatID: chatID) }
                 issueListViewModel.resume()
                 if selectedTab == .tasks { issueListViewModel.appear() }
                 if let issueID = issueListViewModel.visibleIssueID { pushService.clearDelivered(issueID: issueID) }
             case .background:
-                chatListViewModel.suspend()
+                chatListViewModel?.suspend()
             default:
                 break
             }
@@ -133,7 +183,7 @@ struct MainTabView: View {
         .onChange(of: pushService.pendingRoute, initial: true) { _, pending in
             route(pending)
         }
-        .onChange(of: chatListViewModel.visibleChatID, initial: true) { _, chatID in
+        .onChange(of: chatListViewModel?.visibleChatID, initial: true) { _, chatID in
             pushService.activeChatID = chatID
             if let chatID { pushService.clearDelivered(chatID: chatID) }
         }
@@ -169,6 +219,7 @@ struct MainTabView: View {
             scheduleViewModel.closeLesson()
             scheduleViewModel.show(week: week)
         case .chat(let chatID, let title):
+            guard let chatListViewModel else { break }
             guard !session.isPending else { return }
             guard session.user != nil else { break }
             dismissOverlays()

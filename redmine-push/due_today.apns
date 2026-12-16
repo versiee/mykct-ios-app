@@ -1,0 +1,14 @@
+{
+  "Simulator Target Bundle": "anton1ks.college-ios-app",
+  "aps": {
+    "alert": {
+      "title": "#9930 Сверстать главную страницу по макету",
+      "body": "Сегодня последний день выполнения задачи"
+    },
+    "sound": "default",
+    "thread-id": "redmine:9930"
+  },
+  "type": "redmine_issue",
+  "event": "due_today",
+  "issue_id": "9930"
+}

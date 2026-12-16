@@ -326,7 +326,7 @@ struct PushServiceTests {
         #expect(store.load() == nil)
     }
 
-    @Test("Баннер открытого чата не показывается, остальные - да")
+    @Test("Баннеры и переходы чатов учитывают доступность раздела")
     func hidesBannerOfOpenChat() {
         let service = makeService(api: SpyPushAPI(), store: makeStore())
         let chat: [AnyHashable: Any] = ["type": "chat_message", "chat_id": "c1", "seq": "5"]
@@ -336,7 +336,9 @@ struct PushServiceTests {
         service.activeChatID = "c1"
 
         #expect(service.shouldPresent(chat) == false)
-        #expect(service.shouldPresent(other))
+        #expect(service.shouldPresent(other) == AppEnvironment.chatsEnabled)
+        service.handle(tap: other)
+        #expect((service.pendingRoute != nil) == AppEnvironment.chatsEnabled)
         #expect(service.shouldPresent(schedule))
     }
 

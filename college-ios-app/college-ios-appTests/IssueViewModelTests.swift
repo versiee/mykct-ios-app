@@ -124,6 +124,28 @@ private func opened(_ repository: FakeIssues, onChange: @escaping (RedmineIssue)
 @Suite("Карточка задачи Redmine")
 @MainActor
 struct IssueViewModelTests {
+#if DEBUG
+    @Test("В демо-задаче доступны Done и Archive, архивирование закрывает задачу")
+    func demoCompletionAndArchive() async throws {
+        let repository = MockRedmineRepository(delay: .zero, isLinked: true) { nil }
+        let initial = try await repository.issue(id: 9930)
+        #expect(initial.allowedStatuses.contains { $0.name == "Done" })
+        #expect(initial.allowedStatuses.contains { $0.name == "Archive" })
+
+        _ = try await repository.update(id: 9930, change: IssueChange(statusID: 5))
+        let done = try await repository.issue(id: 9930)
+        #expect(done.issue.status.name == "Done")
+        #expect(!done.issue.status.isClosed)
+        #expect(done.allowedStatuses.contains { $0.name == "Archive" })
+
+        _ = try await repository.update(id: 9930, change: IssueChange(statusID: 6))
+        let archived = try await repository.issue(id: 9930)
+        #expect(archived.issue.status.name == "Archive")
+        #expect(archived.issue.status.isClosed)
+        #expect(archived.allowedStatuses == [archived.issue.status])
+    }
+#endif
+
 
     @Test("Смена статуса с комментарием уходит одним PATCH, шит закрывается, список узнаёт новый статус")
     func statusWithComment() async {

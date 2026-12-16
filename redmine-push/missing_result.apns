@@ -1,0 +1,14 @@
+{
+  "Simulator Target Bundle": "anton1ks.college-ios-app",
+  "aps": {
+    "alert": {
+      "title": "#9935 Добавить авторизацию через JWT",
+      "body": "Задача в Done. Добавьте результат."
+    },
+    "sound": "default",
+    "thread-id": "redmine:9935"
+  },
+  "type": "redmine_issue",
+  "event": "missing_result",
+  "issue_id": "9935"
+}

@@ -8,6 +8,8 @@
 import Foundation
 
 enum AppEnvironment {
+    static let chatsEnabled = false
+
     static let scheduleBaseURL: URL = {
         guard let urlString = Bundle.main.object(forInfoDictionaryKey: "BaseScheduleURL") as? String,
               let url = URL(string: urlString) else {

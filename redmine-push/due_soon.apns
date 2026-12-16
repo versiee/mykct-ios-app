@@ -1,0 +1,14 @@
+{
+  "Simulator Target Bundle": "anton1ks.college-ios-app",
+  "aps": {
+    "alert": {
+      "title": "#9932 Загрузить сайт на GitHub",
+      "body": "До конца срока задачи осталось 2 часа"
+    },
+    "sound": "default",
+    "thread-id": "redmine:9932"
+  },
+  "type": "redmine_issue",
+  "event": "due_soon",
+  "issue_id": "9932"
+}
